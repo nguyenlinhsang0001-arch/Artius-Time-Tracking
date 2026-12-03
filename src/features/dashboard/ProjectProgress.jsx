@@ -11,6 +11,7 @@ import { isLight } from "../../core/theme.jsx";
 import { CTRL, inputCls } from "../../core/ui.jsx";
 import { moveInList, sortByProjOrder, useProjOrder, useRowDrag } from "../../shared/rowDrag.jsx";
 import { ProjectWeekChart } from "./ProjectWeekChart.jsx";
+import { shareCheck } from "../../core/quota.js";
 import { FC_CLS, OT_MAX, REWORK_RE, buildPhaseInfo, ddmm, otLevel, pct100, pgColor, pgLevel, phaseDetailFromMemory, phaseForecast } from "./calc.jsx";
 
 export const ProgressLegend = () => (
@@ -23,7 +24,9 @@ export const ProgressLegend = () => (
 
 export const DT_MAX_WEEKS = 16;   // biểu đồ theo tuần: tối đa 16 tuần gần nhất của giai đoạn
 /* Danh sách tên — giờ — % kèm thanh nhỏ (nhân sự / tác vụ) */
-export const KvList = ({ items, total, n, withRole, onTip }) => {
+/* v13.83 — flagOf(x) (chỉ Admin / BOD): định mức % của người trong TỔNG GIỜ DỰ ÁN (core/quota.js shareCheck).
+   Vượt → số % tô đỏ + "!"; rê chuột vào % thấy định mức. Không vượt → % như cũ (rê chuột vẫn thấy định mức). */
+export const KvList = ({ items, total, n, withRole, onTip, flagOf }) => {
   const top = items[0]?.h || 1;
   return (
     <div>
@@ -32,7 +35,13 @@ export const KvList = ({ items, total, n, withRole, onTip }) => {
           onMouseMove={onTip ? (e) => onTip({ x, cx: e.clientX, cy: e.clientY }) : undefined} onMouseLeave={onTip ? () => onTip(null) : undefined}>
           <span className="truncate text-slate-200">{x.name}{withRole && x.role && <span className="ml-1.5 text-[11px] text-slate-600">{x.role}</span>}</span>
           <span className="text-right font-mono text-slate-100">{fmtH(x.h)}</span>
-          <span className="text-right font-mono text-[11px] text-slate-500">{Math.round((x.h / total) * 100)}%</span>
+          {(() => {
+            const f = flagOf?.(x);
+            const tip = f ? `Định mức ${f.role}: ${f.quota}% tổng giờ dự án · ${x.name}: ${Math.round(f.share)}% (${fmtH(f.hours)} / ${fmtH(f.total)} h)${f.over ? ` — vượt ${Math.round(f.share - f.quota)} điểm` : ""}` : undefined;
+            return f?.over
+              ? <span className="text-right font-mono text-[11px] font-semibold text-rose-400" title={tip} onMouseMove={(e) => e.stopPropagation()}>{Math.round((x.h / total) * 100)}%!</span>
+              : <span className={`text-right font-mono text-[11px] text-slate-500 ${f ? "underline decoration-dotted decoration-slate-600 underline-offset-2" : ""}`} title={tip} onMouseMove={f ? (e) => e.stopPropagation() : undefined}>{Math.round((x.h / total) * 100)}%</span>;
+          })()}
           <div className="col-span-3 h-[3px] overflow-hidden rounded bg-slate-800"><div className="h-full bg-teal-500" style={{ width: `${(x.h / top) * 100}%` }} /></div>
         </div>
       ))}
@@ -72,7 +81,7 @@ export const WeeklyChart = ({ cell, info }) => {
 };
 
 /* Khung chi tiết khi bấm vào ô giai đoạn (mở ngay dưới dòng dự án) */
-export const PhaseDetail = ({ cell, info, onClose, partial, projWeeks, hoursCfg }) => {
+export const PhaseDetail = ({ cell, info, onClose, partial, projWeeks, hoursCfg, flagOf }) => {
   const [tip, setTip] = useState(null);   // v5.6: { x: người, cx, cy } — thẻ tác vụ khi rê chuột vào tên nhân sự
   const [otOpen, setOtOpen] = useState(false);   // v5.6: bảng tăng ca theo tác vụ — mặc định thu gọn, bấm nút trong khung TĂNG CA để mở
   const hasOtTable = info.otByTask?.length > 0;
@@ -106,7 +115,7 @@ export const PhaseDetail = ({ cell, info, onClose, partial, projWeeks, hoursCfg 
       </div>
       <div>
         <h4 className="mb-2 text-[11px] uppercase tracking-wider text-slate-500">Nhân sự ({info.people.length})</h4>
-        <KvList items={info.people} total={info.total} n={10} withRole onTip={setTip} />
+        <KvList items={info.people} total={info.total} n={10} withRole onTip={setTip} flagOf={flagOf} />
         {info.people.length > 10 && <div className="mt-1 text-[11px] text-slate-600">+ {info.people.length - 10} người khác</div>}
       </div>
       <div>
@@ -259,7 +268,7 @@ export const PhaseHoverCard = ({ cell, info, canOpen }) => {
    · v4.8: ô giai đoạn đang mở tô nền màu của giai đoạn + vạch trái, số giờ đậm; ô đã đóng chìm xuống (97%, chữ xám).
            Cờ Urgent (project.urgent, lưu trong thiết lập chung): rê chuột vào tên dự án → bấm cờ để bật/tắt;
            dự án Urgent có vạch đỏ + nhãn URGENT và luôn xếp lên đầu (trong nhóm vẫn xếp theo mức nguy cơ vượt). */
-export function ProjectProgress({ cfg, weekPeople, dataTick, saveCfg, flash }) {
+export function ProjectProgress({ cfg, weekPeople, dataTick, saveCfg, flash, /* v13.83: chỉ Admin / BOD */ showQuota = false }) {
   const [pf, setPf] = useState("all");   // v5.6: all | x (vượt) | w (sắp vượt) | ok
   const [pq, setPq] = useState("");      // v5.6: tìm dự án theo mã / tên
   const usage = useUsage();
@@ -426,6 +435,13 @@ export function ProjectProgress({ cfg, weekPeople, dataTick, saveCfg, flash }) {
       const info = buildPhaseInfo(detail.get(sel), selCell, ctx);
       /* v13.79: giờ theo tuần của CẢ dự án (cộng mọi giai đoạn) cho biểu đồ có đường kế hoạch */
       const projWeeks = {};
+      /* v13.83 — giờ của từng người trên CẢ dự án (mọi giai đoạn) để so định mức % (chỉ Admin / BOD) */
+      let flagOf;
+      if (showQuota) {
+        const pe = {}; let pt = 0;
+        for (const ph of phases) for (const [eid, h] of Object.entries(detail.get(`${r.p.id}|${ph.id}`)?.e || {})) { const v = Number(h) || 0; pe[eid] = (pe[eid] || 0) + v; pt += v; }
+        flagOf = (x) => shareCheck(cfg, r.p, ctx.empById.get(x.id), pe[x.id] || 0, pt);
+      }
       for (const ph of phases) for (const [wk, h] of Object.entries(detail.get(`${r.p.id}|${ph.id}`)?.w || {})) {
         const v = Number(h) || 0; if (v <= 0) continue;
         (projWeeks[wk] ||= {})[ph.id] = (projWeeks[wk][ph.id] || 0) + v;
@@ -433,7 +449,7 @@ export function ProjectProgress({ cfg, weekPeople, dataTick, saveCfg, flash }) {
       out.push(
         <tr key={`${r.p.id}-detail`}>
           <td colSpan={phases.length + 4} className="bg-[#081022] p-0">
-            {info ? <PhaseDetail key={sel} cell={selCell} info={info} partial={partial} projWeeks={projWeeks} hoursCfg={cfg.hours} onClose={() => setSel(null)} />
+            {info ? <PhaseDetail key={sel} cell={selCell} info={info} partial={partial} projWeeks={projWeeks} hoursCfg={cfg.hours} flagOf={flagOf} onClose={() => setSel(null)} />
               : <div className="relative p-4 text-sm text-slate-500">
                   {detailRaw === undefined ? "Đang tải chi tiết…" : "Chưa có giờ công đã gửi vào giai đoạn này."}
                   <button onClick={() => setSel(null)} className="absolute right-4 top-3 h-[30px] rounded-md border border-slate-700 px-2.5 text-xs text-slate-400 hover:text-slate-100">Đóng ✕</button>

@@ -1,13 +1,12 @@
 
 /* ============================================================
    ARTIUS — Quản lý giờ công theo dự án · v13.83
-   Mới ở v13.83 — Định mức % thời gian theo vai trò + cảnh báo vượt (bước 6/10). Database không đổi.
-     · Dự án › nút % trên dòng dự án (QuotaDialog): project.quota = { vai trò cha: % }. Nhập tay + "Lấy gợi ý từ kế hoạch"
-       (số người kế hoạch bình quân → % một người, tối đa 100, chỉ điền ô trống).
-     · core/quota.js — MỘT chỗ tính (Dashboard + báo cáo PDF v13.86): theo tuần, % = giờ dự án (có OT) / giờ chuẩn tuần của người đó
-       (trừ lễ, ngày chưa vào / đã nghỉ, giờ vắng mặt); vai trò tại ngày chấm, gộp về cha; vượt khi % > định mức + cfg.quotaTol (mặc định 0).
-     · Dashboard › Dự án (chỉ Admin / BOD, prop quotaWarn): bảng "Vượt định mức % thời gian" 4 tuần gần nhất (lùi / tiến tuần),
-       ghi rõ phần do OT; dòng riêng "chưa phân vai trò"; ô ngưỡng (Admin sửa). Chỉ cảnh báo, không chặn chấm công.
+   Mới ở v13.83 — Định mức % theo vai trò + cảnh báo vượt (bước 6/10). Database không đổi.
+     · Dự án › nút % trên dòng dự án (QuotaDialog): project.quota = { vai trò cha: % } = mỗi người giữ vai trò đó chiếm tối đa
+       bao nhiêu % TỔNG GIỜ DỰ ÁN (mọi giai đoạn, có OT). Nhập tay + "Lấy gợi ý từ kế hoạch" (chỉ điền ô trống).
+     · core/quota.js shareCheck — MỘT chỗ tính (Dashboard + báo cáo PDF v13.86). Vai trò hiện tại, gộp về cha. Không ngưỡng.
+     · Dashboard › Tiến độ dự án › khung chi tiết › Nhân sự (chỉ Admin / BOD, prop quotaWarn → showQuota): người vượt định mức
+       có số % tô đỏ + "!"; rê chuột vào % thấy định mức. (Sang chốt 03/12: bỏ bảng "Vượt định mức" theo tuần.)
    Mới ở v13.82 — Cấp bậc năng lực PM1/PM2/3D1… (bước 5/10). Nền cho đơn giá theo cấp (v13.85).
      · Danh sách cấp đặt ở VAI TRÒ CHA (cfg.roles[].levels); vai trò con dùng chung. Màn "Cấp bậc năng lực & chi phí nhân công"
        (features/LevelBoard.jsx, Tác vụ › Phòng ban & vai trò): dạng BẢNG mặc định (mỗi cấp một dòng: mô tả cfg.levelInfo, đơn giá giờ

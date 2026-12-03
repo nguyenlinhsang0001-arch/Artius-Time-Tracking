@@ -1,7 +1,7 @@
-/* ARTIUS TIME v13.83 — Đặt ĐỊNH MỨC % thời gian theo vai trò cho một dự án (Dự án › nút % trên dòng dự án).
-   Nhập tay (3.1) — mỗi vai trò chính một ô %, để trống = không đặt (không cảnh báo vai trò đó).
-   Nút "Lấy gợi ý từ kế hoạch": đọc lưới Kế hoạch của dự án (năm nay + năm sau), số người bình quân các tuần có kế hoạch
-   quy ra % một người (tối đa 100%), chỉ điền vào ô đang trống. Luật tính / cảnh báo: core/quota.js. */
+/* ARTIUS TIME v13.83 — Đặt ĐỊNH MỨC % theo vai trò cho một dự án (Dự án › nút % trên dòng dự án).
+   Định mức = mỗi người giữ vai trò đó chiếm tối đa bao nhiêu % TỔNG GIỜ của dự án. Nhập tay (3.1), để trống = không đặt.
+   Nút "Lấy gợi ý từ kế hoạch": đọc lưới Kế hoạch của dự án (năm nay + năm sau), quy ra phần giờ dự án của một người
+   mỗi vai trò, chỉ điền vào ô đang trống. Luật tính / cảnh báo: core/quota.js. */
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, Sparkles, X } from "lucide-react";
@@ -27,7 +27,7 @@ export function QuotaDialog({ cfg, project, onSave, onClose, flash }) {
       /* lưới lưu theo vai trò đã gộp; vai trò con còn sót thì cộng vào cha */
       const byParent = {};
       for (const [rid, w] of Object.entries(merged)) { const p = pm[rid] || rid; byParent[p] = (byParent[p] || []).concat(w); }
-      const s = suggestQuota(byParent);
+      const s = suggestQuota(byParent);   // phần giờ dự án của một người mỗi vai trò
       const n = Object.keys(s).filter((k) => !String(q[k] || "").trim()).length;
       if (!Object.keys(s).length) { flash("Dự án chưa có số người trong lưới Kế hoạch năm nay / năm sau — chưa có gì để gợi ý.", "err"); return; }
       setQ((cur) => ({ ...Object.fromEntries(Object.entries(s).map(([k, v]) => [k, String(v)])), ...Object.fromEntries(Object.entries(cur).filter(([, v]) => String(v).trim())) }));
@@ -36,8 +36,8 @@ export function QuotaDialog({ cfg, project, onSave, onClose, flash }) {
     finally { setBusy(false); }
   };
   const save = async () => {
-    const bad = Object.entries(q).find(([, v]) => String(v).trim() && !(Number(String(v).replace(",", ".")) > 0 && Number(String(v).replace(",", ".")) <= 500));
-    if (bad) { flash(`Định mức của ${bad[0]} phải từ 1 đến 500 %.`, "err"); return; }
+    const bad = Object.entries(q).find(([, v]) => String(v).trim() && !(Number(String(v).replace(",", ".")) > 0 && Number(String(v).replace(",", ".")) <= 100));
+    if (bad) { flash(`Định mức của ${bad[0]} phải từ 1 đến 100 %.`, "err"); return; }
     await onSave(cleanQuota(q));
   };
   return createPortal(
@@ -51,8 +51,8 @@ export function QuotaDialog({ cfg, project, onSave, onClose, flash }) {
           <button onClick={onClose} className={iconBtn} aria-label="Đóng"><X size={15} /></button>
         </div>
         <div className="overflow-y-auto px-4 py-3">
-          <p className="mb-3 text-[12.5px] text-slate-400">Mỗi người giữ vai trò đó được dành tối đa bao nhiêu % một tuần (giờ chuẩn) cho dự án này, tính cả OT.
-            Vượt là Dashboard của Admin / BOD cảnh báo — không chặn chấm công. Để trống = không đặt.</p>
+          <p className="mb-3 text-[12.5px] text-slate-400">Mỗi người giữ vai trò đó chiếm tối đa bao nhiêu % tổng giờ của dự án (mọi giai đoạn, có cả OT).
+            Vượt thì ở Dashboard › Tiến độ dự án, số % của người đó tô đỏ kèm "!" (chỉ Admin / BOD thấy) — không chặn chấm công. Để trống = không đặt.</p>
           <button onClick={suggest} disabled={busy} className={`mb-3 ${btnGhost}`}>
             {busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Lấy gợi ý từ kế hoạch
           </button>

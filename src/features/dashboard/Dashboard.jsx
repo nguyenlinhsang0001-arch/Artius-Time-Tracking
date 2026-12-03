@@ -10,7 +10,6 @@ import { allLevels, levelOn, levelText, roleParentMap, DEFAULT_PHASE, DEPTS, LEA
 import { CTRL, DateRangeField, FilterButton, Panel, btnGhost, btnPrimary, inputCls, selectCls } from "../../core/ui.jsx";
 import { ALLOC_ST, allocLimits, allocState } from "../../shared/alloc.jsx";
 import { ProjectProgress } from "./ProjectProgress.jsx";
-import { QuotaWarn } from "./QuotaWarn.jsx";
 import { OffProject } from "./OffProject.jsx";
 import { StaffAllocation } from "./StaffAllocation.jsx";
 import { ResourcePane } from "./ResourcePane.jsx";
@@ -399,8 +398,7 @@ export function Dashboard({ cfg, saveCfg, flash, tabs = ["res", "proj", "ppl", "
 
       {dTab === "proj" && (
         <Panel title="Tiến độ dự án" sub="Giờ đã dùng từ trước tới nay so với giờ dự kiến từng giai đoạn — không phụ thuộc kỳ" flush>
-          {quotaWarn && <QuotaWarn cfg={cfg} saveCfg={saveCfg} flash={flash} />}
-          <ProjectProgress cfg={cfg} weekPeople={weekPeople} dataTick={dataTick} saveCfg={saveCfg} flash={flash} />
+          <ProjectProgress cfg={cfg} weekPeople={weekPeople} dataTick={dataTick} saveCfg={saveCfg} flash={flash} showQuota={quotaWarn} />
         </Panel>
       )}
 
