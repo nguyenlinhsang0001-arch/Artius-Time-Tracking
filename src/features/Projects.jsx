@@ -323,7 +323,6 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
                           ) : (
                             <><button onClick={() => setQuotaFor(p.id)} className={`${iconBtn} ${hasQuota(p) ? "border-sky-900 text-sky-300" : ""}`}
                                 title={hasQuota(p) ? `Định mức: ${Object.entries(projectQuota(p)).map(([k, v]) => `${k} ${v}%`).join(", ")}` : "Đặt định mức % theo vai trò"}><Percent size={14} /></button>
-                              <button onClick={() => setQuotaFor(p.id)} className={`${iconBtn} ${hasQuota(p) ? "border-sky-900 text-sky-300" : ""}`} title="Định mức % theo vai trò"><Percent size={14} /></button>
                           <button onClick={() => startEdit(p)} className={iconBtn}><Pencil size={14} /></button>
                               <button onClick={() => del(p.id)} disabled={checking === p.id} className={`${iconBtn} hover:border-rose-800 hover:text-rose-400 disabled:opacity-50`}>{checking === p.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}</button></>
                           )}
@@ -364,6 +363,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
                           {teamBlock(p)}
                         </div>
                         <div className="flex shrink-0 gap-1.5">
+                          <button onClick={() => setQuotaFor(p.id)} className={`${iconBtn} ${hasQuota(p) ? "border-sky-900 text-sky-300" : ""}`} title="Định mức % theo vai trò"><Percent size={14} /></button>
                           <button onClick={() => startEdit(p)} className={iconBtn}><Pencil size={14} /></button>
                           <button onClick={() => del(p.id)} disabled={checking === p.id} className={`${iconBtn} hover:border-rose-800 hover:text-rose-400 disabled:opacity-50`}>{checking === p.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}</button>
                         </div>
