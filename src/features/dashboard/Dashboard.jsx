@@ -10,6 +10,7 @@ import { allLevels, levelOn, levelText, roleParentMap, DEFAULT_PHASE, DEPTS, LEA
 import { CTRL, DateRangeField, FilterButton, Panel, btnGhost, btnPrimary, inputCls, selectCls } from "../../core/ui.jsx";
 import { ALLOC_ST, allocLimits, allocState } from "../../shared/alloc.jsx";
 import { ProjectProgress } from "./ProjectProgress.jsx";
+import { QuotaWarn } from "./QuotaWarn.jsx";
 import { OffProject } from "./OffProject.jsx";
 import { StaffAllocation } from "./StaffAllocation.jsx";
 import { ResourcePane } from "./ResourcePane.jsx";
@@ -18,7 +19,7 @@ import { ResourcePane } from "./ResourcePane.jsx";
 /* v12.20 — tabs: các tab được hiện (Dashboard: Dự án | Ma trận; Bảng công: Nhân sự | Giờ ngoài dự án);
    hideBar: ẩn thanh tab riêng khi nơi gọi đã có thanh tab của nó
    v12.22 — thêm tab "res" (Tổng quan nguồn lực), đứng đầu thanh tab Dashboard */
-export function Dashboard({ cfg, saveCfg, flash, tabs = ["res", "proj", "ppl", "mtx", "off"], hideBar = false }) {
+export function Dashboard({ cfg, saveCfg, flash, tabs = ["res", "proj", "ppl", "mtx", "off"], hideBar = false, /* v13.83: chỉ Admin / BOD */ quotaWarn = false }) {
   const dataTick = useDataTick();   // v1.9: số liệu tự cập nhật khi có người vừa gửi
   const now = new Date();
   /* v13.8 — kỳ mặc định là tuần này (T2 → hôm nay); chọn Tuần | Tháng, ‹ › lùi / tiến một kỳ, ô lịch chọn khoảng tuỳ ý */
@@ -398,6 +399,7 @@ export function Dashboard({ cfg, saveCfg, flash, tabs = ["res", "proj", "ppl", "
 
       {dTab === "proj" && (
         <Panel title="Tiến độ dự án" sub="Giờ đã dùng từ trước tới nay so với giờ dự kiến từng giai đoạn — không phụ thuộc kỳ" flush>
+          {quotaWarn && <QuotaWarn cfg={cfg} saveCfg={saveCfg} flash={flash} />}
           <ProjectProgress cfg={cfg} weekPeople={weekPeople} dataTick={dataTick} saveCfg={saveCfg} flash={flash} />
         </Panel>
       )}

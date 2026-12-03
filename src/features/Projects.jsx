@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
-  Plus, Trash2, ChevronDown, Lock, Pencil, Check, X, Unlock, Loader2,
+  Plus, Trash2, ChevronDown, Lock, Pencil, Check, X, Unlock, Loader2, Percent,
 } from "lucide-react";
 import { dLabel, fmt } from "../core/date.jsx";
 import { DB, sentRows, useDataTick, useUsage } from "../core/db.jsx";
@@ -11,6 +11,8 @@ import { DEFAULT_PHASE, NO_PROJECT, PHASES, budgetTotal, cleanBudgets, empHasPro
 import { ConfirmDialog, Panel, btnGhost, btnPrimary, iconBtn, inputCls } from "../core/ui.jsx";
 import { moveInList, sortByProjOrder, useProjOrder, useRowDrag } from "../shared/rowDrag.jsx";
 import { SupportDialog, supHours } from "../shared/support.jsx";
+import { QuotaDialog } from "./QuotaDialog.jsx";   // v13.83
+import { hasQuota, projectQuota } from "../core/quota.js";
 import { REFS_SQL_HINT, errMsg, isMissingFn, planRefs, purgeProjectPlan } from "./planning/planStore.js";   // v13.81
 
 /* ============================ DỰ ÁN ============================ */
@@ -18,6 +20,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
   const [supFor, setSupFor] = useState(null);   // v8.7: dự án đang mở hộp "+ Hỗ trợ"
   const [name, setName] = useState(""); const [code, setCode] = useState(""); const [client, setClient] = useState("");
   const [budgets, setBudgets] = useState({});   // giờ công dự kiến theo phase
+  const [quotaFor, setQuotaFor] = useState(null);   // v13.83: dự án đang mở khung định mức
   const [editId, setEditId] = useState(null);
   const [draft, setDraft] = useState({});
   const dataTick = useDataTick();
@@ -249,6 +252,14 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
   return (
     <Panel title="Dự án — sửa thông tin & bật/tắt chấm công">
       {teamPop}
+      {quotaFor && (() => {
+        const qp = cfg.projects.find((x) => x.id === quotaFor);
+        return qp ? <QuotaDialog cfg={cfg} project={qp} flash={flash} onClose={() => setQuotaFor(null)}
+          onSave={async (quota) => {
+            const ok = await saveCfg({ ...cfg, projects: cfg.projects.map((x) => (x.id === quotaFor ? (Object.keys(quota).length ? { ...x, quota } : (({ quota: _q, ...rest }) => rest)(x)) : x)) });
+            if (ok !== false) { flash(Object.keys(quota).length ? `Đã lưu định mức ${qp.name}.` : `Đã bỏ định mức ${qp.name}.`); setQuotaFor(null); }
+          }} /> : null;
+      })()}
       {supFor && onSupport && createPortal(<SupportDialog cfg={cfg} emps={cfg.employees.filter((e) => !isResigned(e) && !e.allProjects).sort((a, b) => a.name.localeCompare(b.name, "vi"))} presetPid={supFor} onSave={onSupport} onClose={() => setSupFor(null)} />, document.body)}
       {/* bọc trong div để class width không bị w-full của inputCls ghi đè */}
       <div className="ro-hide mb-5 grid gap-2 md:flex md:flex-wrap md:items-end">
@@ -310,7 +321,10 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
                             <><button onClick={commit} className={`${iconBtn} border-teal-800 text-teal-400`}><Check size={15} /></button>
                               <button onClick={() => setEditId(null)} className={iconBtn}><X size={15} /></button></>
                           ) : (
-                            <><button onClick={() => startEdit(p)} className={iconBtn}><Pencil size={14} /></button>
+                            <><button onClick={() => setQuotaFor(p.id)} className={`${iconBtn} ${hasQuota(p) ? "border-sky-900 text-sky-300" : ""}`}
+                                title={hasQuota(p) ? `Định mức: ${Object.entries(projectQuota(p)).map(([k, v]) => `${k} ${v}%`).join(", ")}` : "Đặt định mức % theo vai trò"}><Percent size={14} /></button>
+                              <button onClick={() => setQuotaFor(p.id)} className={`${iconBtn} ${hasQuota(p) ? "border-sky-900 text-sky-300" : ""}`} title="Định mức % theo vai trò"><Percent size={14} /></button>
+                          <button onClick={() => startEdit(p)} className={iconBtn}><Pencil size={14} /></button>
                               <button onClick={() => del(p.id)} disabled={checking === p.id} className={`${iconBtn} hover:border-rose-800 hover:text-rose-400 disabled:opacity-50`}>{checking === p.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}</button></>
                           )}
                         </div>
