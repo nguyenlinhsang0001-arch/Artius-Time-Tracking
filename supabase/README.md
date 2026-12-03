@@ -12,6 +12,7 @@ là mất khoá chấm công quá hạn.
   (khi đó bấm "Dựng lại bảng giờ" trong app rồi chạy lại).
 - v13.74: **chạy lại** `v13_71_tong_hop_bang_phang.sql` (đã sửa: tăng ca chỉ nhận theo khung `otBands`). Cổng y như trên;
   trong lúc chạy hai hàm app gọi tạm dùng cách cũ, lệch thì ở lại cách cũ.
+- v13.80: **chạy lại** `v13_78_lich_su_ke_hoach.sql` (đã sửa: Trưởng phòng cũng đọc được lịch sử). Chưa chạy bản v13.78 thì chỉ cần chạy một lần.
 - v13.78: `v13_78_lich_su_ke_hoach.sql` — bảng lịch sử sửa kế hoạch `artius_plan_rev`; hai hàm ghi kế hoạch/chốt bản chuyển về file này. Cổng: bản hàm đang chạy phải đúng bản v12.19; xong in "ĐÃ XONG" và số dòng `artius_plan` phải không đổi. Lỗi ghi lịch sử không chặn việc lưu kế hoạch.
 - v13.76: `v13_76_giai_doan_mo.sql` — giai đoạn mở chỉ theo công tắc. Cổng: còn dự án chưa có công tắc thì dừng, không thay gì.
 

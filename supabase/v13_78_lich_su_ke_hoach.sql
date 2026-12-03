@@ -10,10 +10,12 @@
 --      Cách ghi kế hoạch KHÔNG đổi: vẫn xoá cả năm rồi ghi lại, vẫn đúng quyền Admin/BOD.
 --      Phần ghi lịch sử nằm trong khối bắt lỗi riêng: lịch sử có hỏng cũng KHÔNG chặn việc lưu kế hoạch.
 --   3. Nạp sẵn các bản chốt đã có vào lịch sử (kiểu 'snapshot').
---   Chưa có màn hình xem lịch sử (làm ở v13.80). Chỉ Admin/BOD đọc được bảng này.
+--   Màn hình xem lịch sử: Kế hoạch › Lịch sử (v13.80). Admin, BOD và Trưởng phòng đọc được (v13.80; v13.78 chỉ Admin/BOD).
+--   Không ai ghi thẳng vào bảng này được — chỉ hai hàm dưới đây ghi.
 -- Cổng an toàn: chỉ thay hàm khi bản đang chạy đúng là bản v12.19 (hoặc bản v13.78 của chính file này);
 --   sau khi chạy kiểm số dòng artius_plan không đổi.
--- (Cần đã chạy supabase/v12_ke_hoach.sql và v12_19_bod_ke_hoach.sql trước.)
+-- (Cần đã chạy supabase/v12_ke_hoach.sql, v12_19_bod_ke_hoach.sql và v12_25_truongphong_dashboard.sql trước.)
+-- v13.80: file này được sửa (quyền đọc thêm Trưởng phòng) — đã chạy bản v13.78 thì CHẠY LẠI file này.
 -- ============================================================
 
 -- 0. Cổng: bản hàm đang chạy phải đúng như mong đợi
@@ -54,7 +56,7 @@ create index if not exists artius_plan_rev_snap_idx on public.artius_plan_rev (s
 alter table public.artius_plan_rev enable row level security;
 drop policy if exists artius_plan_rev_read on public.artius_plan_rev;
 create policy artius_plan_rev_read on public.artius_plan_rev
-  for select to authenticated using (public.artius_view_all());
+  for select to authenticated using (public.artius_view_agg());   -- v13.80: Admin, BOD và Trưởng phòng đọc được
 revoke all on public.artius_plan_rev from public, anon, authenticated;
 grant select on public.artius_plan_rev to authenticated;
 revoke all on sequence public.artius_plan_rev_id_seq from public, anon, authenticated;

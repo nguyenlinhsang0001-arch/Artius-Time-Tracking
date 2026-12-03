@@ -12,19 +12,24 @@ import { PER_YEAR, PLAN_YEARS, diffCells, foldMerged, joinYears, normalizeYear, 
 import { PlanActual } from "./PlanActual.jsx";
 import { PlanGrid } from "./PlanGrid.jsx";
 import { PlanProjects } from "./PlanProjects.jsx";
-import { SQL_HINT, errMsg, isMissingTable, listSnapshots, loadPlan, savePlan, snapshotPlan } from "./planStore.js";
+import { PlanHistory } from "./PlanHistory.jsx";
+import { editCountByProject } from "./planHistory.js";
+import { REV_SQL_HINT, SQL_HINT, errMsg, isMissingTable, listSnapshots, loadPlan, loadRevs, savePlan, snapshotPlan } from "./planStore.js";
 
 const DEFAULT_AVAIL = 0.8;
 /* vai trò cơ bản tự điền cho dự án chưa có dòng nào (chỉ lấy vai trò còn tồn tại trong Thiết lập) */
 const DEFAULT_ROLES = ["TK", "3D", "2D", "BIM", "MEP", "PM", "GS"];
 
-export default function ResourcePlan({ cfg, saveCfg, flash, readOnly = false, canSaveProjects = false }) {
+/* v13.80 — viewer: trưởng phòng. Chỉ xem lưới (Nhập liệu, không sửa) và Lịch sử. Không có "So với thực tế" / "Theo dự án"
+   vì hai màn đó cần giờ chấm của CẢ công ty, mà database chỉ cho trưởng phòng đọc bảng công phòng mình (số sẽ sai). */
+export default function ResourcePlan({ cfg, saveCfg, flash, readOnly: ro = false, canSaveProjects = false, viewer = false }) {
+  const readOnly = ro || viewer;
   const tick = useDataTick();
   const thisYear = new Date().getFullYear();
   /* v13.37 — lưới trải NHIỀU NĂM liền nhau, cuộn ngang qua tháng 12 là sang năm sau luôn,
      không còn ô chọn "cặp năm". Cửa sổ cố định: năm trước → ba năm sau. */
   const start = thisYear - 1;
-  const [mode, setMode] = useState("ac");   // v13.57: mở tab Kế hoạch là vào thẳng "So với thực tế" (mục đầu tiên)
+  const [mode, setMode] = useState(viewer ? "in" : "ac");   // v13.57: mở tab Kế hoạch là vào thẳng "So với thực tế" (mục đầu tiên)
   const [viewW, setViewW] = useState(null);   // cột tuần đang ở mép trái, để hiện mốc thời gian
   const [openCal, setOpenCal] = useState(false);   // v13.44: ô lịch bấm được, chọn thẳng tháng
   const [plan, setPlan] = useState({});
@@ -73,6 +78,10 @@ export default function ResourcePlan({ cfg, saveCfg, flash, readOnly = false, ca
   const [err, setErr] = useState("");
   const [snaps, setSnaps] = useState([]);
   const [ts, setTs] = useState(null);          // { detail, okWeeks }
+  /* v13.80 — lịch sử sửa kế hoạch: undefined = đang tải · [] = chưa có lần đổi nào */
+  const [revs, setRevs] = useState(undefined);
+  const [revErr, setRevErr] = useState("");
+  const [revPid, setRevPid] = useState("");
   const savedAt = useRef("");
 
   const avail = Number(cfg.planning?.availability) > 0 ? Number(cfg.planning.availability) : DEFAULT_AVAIL;
@@ -190,8 +199,24 @@ export default function ResourcePlan({ cfg, saveCfg, flash, readOnly = false, ca
     return () => { alive = false; };
   }, [start, years]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* ---------- v13.80: lịch sử sửa kế hoạch ---------- */
+  const loadHistory = useCallback(() => loadRevs(years)
+    .then((r) => { setRevs(r); setRevErr(""); })
+    .catch((e) => { setRevs([]); setRevErr(isMissingTable(e) ? REV_SQL_HINT : `Chưa tải được lịch sử — ${errMsg(e)}`); }), [years]);
+  useEffect(() => { loadHistory(); }, [loadHistory]);
+  const revN = useMemo(() => (revErr ? new Map() : editCountByProject(revs)), [revs, revErr]);
+  const openRev = useCallback((pid) => { setRevPid(pid); setMode("hs"); }, []);
+  const onExportHist = async () => {
+    try {
+      const { exportHistoryXlsx } = await import("./planHistoryExport.js");
+      await exportHistoryXlsx({ revs: revs || [], projects: everyProject });
+      flash("Đã xuất Excel lịch sử kế hoạch.");
+    } catch (e) { flash(`Chưa xuất được — ${errMsg(e)}`, "err"); }
+  };
+
   /* ---------- giờ thực tế của năm đang xem ---------- */
   useEffect(() => {
+    if (viewer) return undefined;   // v13.80: trưởng phòng không có màn cần giờ thực tế
     let alive = true;
     (async () => {
       const nowYm = fmt(new Date()).slice(0, 7);   // tháng chưa tới thì chưa có giờ, khỏi tải
@@ -259,6 +284,7 @@ export default function ResourcePlan({ cfg, saveCfg, flash, readOnly = false, ca
       savedAt.current = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
       setSaveErr("");
       if (manual) flash("Đã lưu kế hoạch.");
+      setTimeout(() => loadHistoryRef.current(), 300);   // v13.80: số (n) cập nhật sau mỗi lần lưu
     } catch (e) {
       ok = false;
       const m = isMissingTable(e) ? `${SQL_HINT} (${errMsg(e)})` : `Chưa lưu được — ${errMsg(e)}`;
@@ -271,6 +297,7 @@ export default function ResourcePlan({ cfg, saveCfg, flash, readOnly = false, ca
     return ok;
   }, [readOnly, start, years, flash, saveErr]);   // eslint-disable-line react-hooks/exhaustive-deps
   const doSaveRef = useRef(doSave); doSaveRef.current = doSave;
+  const loadHistoryRef = useRef(loadHistory); loadHistoryRef.current = loadHistory;
   const onSave = () => doSave(true);
 
   useEffect(() => {   // tự lưu
@@ -292,6 +319,7 @@ export default function ResourcePlan({ cfg, saveCfg, flash, readOnly = false, ca
       for (let k = 0; k < YEARS; k++) await snapshotPlan(years[k], label, parts[k]);
       setSnaps((await Promise.all(years.map(listSnapshots))).flat());
       flash("Đã chốt bản kế hoạch. Từ giờ phần so với thực tế dùng bản này.");
+      loadHistoryRef.current();
     } catch (e) { flash(isMissingTable(e) ? SQL_HINT : `Chưa chốt được — ${errMsg(e)}`, "err"); }
   }, [plan, start, years, flash]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -318,13 +346,15 @@ export default function ResourcePlan({ cfg, saveCfg, flash, readOnly = false, ca
     <div className="space-y-3 md:space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex rounded-xl border border-slate-800 bg-slate-900 p-1">
-          {/* v13.57 — thứ tự: So với thực tế · Nhập liệu · Theo dự án */}
-          <button onClick={() => setMode("ac")} aria-pressed={mode === "ac"}
-            className={`${CTRL} rounded-lg px-6 text-sm font-medium ${mode === "ac" ? "bg-teal-950 text-teal-300" : "text-slate-400 hover:text-slate-200"}`}>So với thực tế</button>
+          {/* v13.57 — thứ tự: So với thực tế · Nhập liệu · Theo dự án · (v13.80) Lịch sử */}
+          {!viewer && <button onClick={() => setMode("ac")} aria-pressed={mode === "ac"}
+            className={`${CTRL} rounded-lg px-6 text-sm font-medium ${mode === "ac" ? "bg-teal-950 text-teal-300" : "text-slate-400 hover:text-slate-200"}`}>So với thực tế</button>}
           <button onClick={() => setMode("in")} aria-pressed={mode === "in"}
             className={`${CTRL} rounded-lg px-6 text-sm font-medium ${mode === "in" ? "bg-teal-950 text-teal-300" : "text-slate-400 hover:text-slate-200"}`}>Nhập liệu</button>
-          <button onClick={() => setMode("pj")} aria-pressed={mode === "pj"}
-            className={`${CTRL} rounded-lg px-6 text-sm font-medium ${mode === "pj" ? "bg-teal-950 text-teal-300" : "text-slate-400 hover:text-slate-200"}`}>Theo dự án</button>
+          {!viewer && <button onClick={() => setMode("pj")} aria-pressed={mode === "pj"}
+            className={`${CTRL} rounded-lg px-6 text-sm font-medium ${mode === "pj" ? "bg-teal-950 text-teal-300" : "text-slate-400 hover:text-slate-200"}`}>Theo dự án</button>}
+          <button onClick={() => setMode("hs")} aria-pressed={mode === "hs"}
+            className={`${CTRL} rounded-lg px-6 text-sm font-medium ${mode === "hs" ? "bg-teal-950 text-teal-300" : "text-slate-400 hover:text-slate-200"}`}>Lịch sử</button>
         </div>
         {!readOnly && (saving ? <span className="text-xs text-teal-400">Đang lưu…</span>
           : saveErr ? <span className="text-xs text-rose-400" title={saveErr}>Chưa lưu được — bấm Lưu để thử lại</span>
@@ -340,10 +370,11 @@ export default function ResourcePlan({ cfg, saveCfg, flash, readOnly = false, ca
       )}
 
       <Panel flush
-        title={mode === "pj" ? "Kế hoạch theo dự án" : mode === "ac" ? "Kế hoạch so với thực tế" : "Lưới kế hoạch nguồn lực"}
+        title={mode === "hs" ? "Lịch sử thay đổi kế hoạch" : mode === "pj" ? "Kế hoạch theo dự án" : mode === "ac" ? "Kế hoạch so với thực tế" : "Lưới kế hoạch nguồn lực"}
         sub={<>Năm {start}–{start + YEARS - 1} · {weeks.length} cột (mỗi tháng 4 tuần) · đơn vị là số người (1 / 0,5 / 0,25)</>}
         right={busy ? <Loader2 className="shrink-0 animate-spin text-slate-500" size={16} /> : null}>
 
+        {mode !== "hs" && (
         <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 px-3 py-2.5 md:px-4">
           {/* v13.37 — không còn chọn cặp năm: lưới trải thẳng {YEARS} năm, ô này HIỆN mốc thời gian đang xem.
               v13.44 — bấm vào để CHỌN THẲNG tháng, khỏi phải cuộn ngang qua mấy chục cột. */}
@@ -406,8 +437,8 @@ export default function ResourcePlan({ cfg, saveCfg, flash, readOnly = false, ca
             </div>
           )}
           <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
-            <button onClick={onExport} title="Xuất lưới, tổng theo vai trò, so với thực tế và các bản chốt"
-              className={`flex-1 sm:flex-none ${btnGhost}`}><Download size={15} /> Xuất Excel</button>
+            {!viewer && <button onClick={onExport} title="Xuất lưới, tổng theo vai trò, so với thực tế và các bản chốt"
+              className={`flex-1 sm:flex-none ${btnGhost}`}><Download size={15} /> Xuất Excel</button>}
           {!readOnly && (
             <>
               <button onClick={onSnapshot} title="Chụp lại lưới hiện tại để về sau so với thực tế trên bản đã chốt"
@@ -419,8 +450,12 @@ export default function ResourcePlan({ cfg, saveCfg, flash, readOnly = false, ca
           )}
           </div>
         </div>
+        )}
 
-        {mode === "ac" ? (
+        {mode === "hs" ? (
+          <PlanHistory revs={revs} err={revErr} projects={everyProject} plan={plan} start={start} years={years}
+            focusPid={revPid} onFocus={setRevPid} onExport={onExportHist} />
+        ) : mode === "ac" ? (
           <PlanActual plan={plan} projects={everyProject} roles={roles} start={start} realWeeks={realWeeks} hidden={hidden}
             support={Array.isArray(cfg.support) ? cfg.support : []}
             detail={ts?.detail || []} draft={ts?.draft || []} staff={planStaff} hoursCfg={cfg.hours} prole={prole} loading={!ts}
@@ -437,7 +472,8 @@ export default function ResourcePlan({ cfg, saveCfg, flash, readOnly = false, ca
         ) : (
           <PlanGrid plan={plan} onChange={editPlan} onUndo={undo} onRedo={redo} canUndo={histN[0] > 0} canRedo={histN[1] > 0} changed={changedCells} query={q}
             projects={projects} hidden={hidden} onToggleHide={readOnly ? undefined : toggleHide} totals={totals} onTotals={readOnly ? undefined : onTotals} mergedOf={mergedOf} roles={roles} weeks={view} nWeeks={weeks.length}
-            cap={cap} head={head} readOnly={readOnly} nowIndex={nowIdx} scrollKey={start} onViewWeek={setViewW} />
+            cap={cap} head={head} readOnly={readOnly} nowIndex={nowIdx} scrollKey={start} onViewWeek={setViewW}
+            revN={revN} onRev={openRev} />
         )}
       </Panel>
     </div>

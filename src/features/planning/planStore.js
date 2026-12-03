@@ -69,3 +69,18 @@ export const loadSnapshot = async (id) => {
   if (error) throw error;
   return data?.data || {};
 };
+
+/* v13.80 — lịch sử sửa kế hoạch (bảng artius_plan_rev, tạo bởi supabase/v13_78_lich_su_ke_hoach.sql).
+   Database chỉ trả dòng cho Admin, BOD, Trưởng phòng. Chưa chạy SQL → lỗi "không có bảng" → màn hình báo rõ. */
+export const REV_SQL_HINT = "Chưa có lịch sử: Admin cần chạy file supabase/v13_78_lich_su_ke_hoach.sql trên Supabase.";
+export const loadRevs = async (years) => {
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from("artius_plan_rev")
+      .select("id, year, project_id, started_at, changed_at, changed_by_name, kind, label, before, after")
+      .in("year", years).order("id").range(from, from + 999);
+    if (error) throw error;
+    out.push(...(data || []));
+    if (!data || data.length < 1000) return out;
+  }
+};

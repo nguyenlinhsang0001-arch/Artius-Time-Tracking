@@ -1,6 +1,6 @@
 {
- "version": "v13.79",
- "prevVersion": "v13.78",
+ "version": "v13.80",
+ "prevVersion": "v13.79",
  "graph": {
   "nodes": {
    "hub": "ARTIUS TIME",
@@ -277,6 +277,7 @@
    "s_plan|d_std|read",
    "s_plan|d_week|read",
    "s_plan|db_plan|read",
+   "s_plan|db_rev|read",
    "s_plan|db_snap|read",
    "s_plan|db_snap|write",
    "s_plan|db_ts|read",
@@ -580,7 +581,7 @@
      "year"
     ],
     "access": {
-     "select": "Admin · BOD",
+     "select": "điều kiện riêng",
      "insert": "chỉ server",
      "update": "chỉ server",
      "delete": "chỉ server"

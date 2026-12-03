@@ -66,6 +66,9 @@ html[data-theme="light"] .pgx .wh.now{background:var(--teal);color:#fff}
 .pgx tr.ph td.fz{background:var(--line2)}
 .pgx .pn{font-size:15px;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
 .pgx tr.ph.off .pn{color:var(--ink4);text-decoration:line-through}
+.pgx .revn{flex:none;margin-left:6px;min-width:26px;height:20px;padding:0 6px;border-radius:99px;border:1px solid #92400e;background:rgba(120,53,15,.35);color:#fbbf24;font-size:11px;font-variant-numeric:tabular-nums;cursor:pointer;line-height:18px}
+.pgx .revn:hover{background:rgba(146,64,14,.6)}
+html[data-theme="light"] .pgx .revn{background:#fef3c7;color:#92400e;border-color:#f59e0b}
 .pgx .code{font-size:12.5px;color:var(--ink4);margin-left:6px;font-variant-numeric:tabular-nums}
 .pgx .phr{font-size:13px;color:var(--ink3);padding-left:8px;white-space:nowrap}
 .pgx .rl{height:30px;font-size:12px;color:var(--ink2)}
@@ -230,7 +233,8 @@ const Row = React.memo(function Row({ r, pid, rid, name, color, values, weeks, n
 export function PlanGrid({ plan, onChange, projects: allProjects, hidden = new Set(), onToggleHide, totals, onTotals, mergedOf = new Map(), roles, weeks, nWeeks, cap, readOnly = false, nowIndex = -1, scrollKey,
   focus = false, scopePids,
   /* v13.32 */ onUndo, onRedo, changed, query = "",
-  /* v13.37 */ onViewWeek }) {
+  /* v13.37 */ onViewWeek,
+  /* v13.80 — số lần kế hoạch bị đổi (Map pid → n) và mở Lịch sử của dự án */ revN, onRev }) {
   /* focus: lưới của MỘT dự án (chế độ Từng dự án) — scopePids là các dự án tính vào dòng CÒN toàn công ty */
   const wrap = useRef(null);
   const [order, setOrder] = useState(readOrd);
@@ -822,6 +826,10 @@ export function PlanGrid({ plan, onChange, projects: allProjects, hidden = new S
                           )}
                           <span className="ptg">{cl ? <ChevronRight size={13} /> : <ChevronDown size={13} />}</span>
                           <span className="pn">{p.name}</span>{p.code && <span className="code">{p.code}</span>}
+                          {onRev && revN?.get(p.id) > 0 && (
+                            <button type="button" className="revn" onClick={(e) => { e.stopPropagation(); onRev(p.id); }}
+                              title={`Kế hoạch dự án này đã đổi ${revN.get(p.id)} lần — bấm để xem lịch sử`}>({revN.get(p.id)})</button>
+                          )}
                           <span style={{ marginLeft: "auto", display: "inline-flex", gap: 4 }}>
                             {!readOnly && !off && free.length > 0 && (
                               <span className="ib" title="Thêm vai trò">

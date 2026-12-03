@@ -1,6 +1,14 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.79
+   ARTIUS — Quản lý giờ công theo dự án · v13.80
+   Mới ở v13.80 — Kế hoạch › Lịch sử (bước 3/10). Đọc bảng artius_plan_rev (v13.78).
+     · Nhập liệu: số cam (n) cạnh tên dự án = số lần kế hoạch bị sửa (không tính chốt bản); bấm → Lịch sử của dự án đó.
+     · Tab mới "Lịch sử": Các lần đổi (ai, lúc nào, vai trò nào dời / thêm / bớt bao nhiêu tuần-người) · So sánh hai bản bất kỳ
+       (ô tăng xanh, giảm đỏ, tóm tắt "dời ±N tuần") · Xếp hạng dự án đổi nhiều nhất theo tháng / quý · Xuất Excel lịch sử.
+       Đơn vị tuần-người = số người × 1 tuần (không quy ra giờ). Phần tính ở planHistory.js, Excel ở planHistoryExport.js.
+     · Trưởng phòng có tab Kế hoạch CHỈ XEM (ResourcePlan viewer): Nhập liệu (không sửa) + Lịch sử. Không có So với thực tế /
+       Theo dự án vì database chỉ cho trưởng phòng đọc bảng công phòng mình.
+     · SQL: sửa supabase/v13_78_lich_su_ke_hoach.sql — quyền đọc lịch sử = artius_view_agg() (Admin, BOD, Trưởng phòng). Cần chạy (lại) file này.
    Mới ở v13.79 — Dashboard › Tiến độ dự án: biểu đồ giờ theo tuần của CẢ DỰ ÁN có đường KẾ HOẠCH (bước 2/10).
      · Bấm ô giai đoạn → khung chi tiết: cột = giờ cả dự án mỗi tuần (chồng màu theo giai đoạn, giai đoạn đang xem đậm);
        đường nét đứt = kế hoạch tuần đó (số người trong lưới Kế hoạch × giờ chuẩn một tuần). Dòng tổng kết: các tuần đã qua, thực tế so kế hoạch.
@@ -1358,7 +1366,8 @@ export function AppMain() {
          ["emp", "Nhân sự", Users], ["set", "Thiết lập", Settings],
          ...(me.empId ? [["ts", "Chấm công", Clock], ["eset", "Cài đặt", Settings]] : [])]
     : me?.type === "head"
-      ? [["ts", "Chấm công", Clock], ["edash", "Dashboard", LayoutDashboard], ["sheet", "Bảng công", ClipboardList], ["proj", "Dự án", FolderKanban], ["emp", "Nhân sự", Users], ["eset", "Cài đặt", Settings]]   // v9.3: + Dự án, Nhân sự (phòng mình)
+      ? [["ts", "Chấm công", Clock], ["edash", "Dashboard", LayoutDashboard], ...(planOn ? [["plan", "Kế hoạch", CalendarDays]] : []),   // v13.80: Kế hoạch chỉ xem + Lịch sử
+         ["sheet", "Bảng công", ClipboardList], ["proj", "Dự án", FolderKanban], ["emp", "Nhân sự", Users], ["eset", "Cài đặt", Settings]]   // v9.3: + Dự án, Nhân sự (phòng mình)
     : me ? [["ts", "Chấm công", Clock], ["edash", "Dashboard", LayoutDashboard], ["eset", "Cài đặt", Settings]] : [];
 
   /* v8.4 — điện thoại: tài khoản có tab Cài đặt cá nhân → header chỉ còn logo + vòng tròn chữ cái tên (bấm mở Tài khoản);
@@ -1584,6 +1593,9 @@ desc={me?.type === "admin" || (me?.type === "head" && tab === "sheet") ? "Giờ 
                 {/* v9.3 — trưởng phòng: Dự án (chỉ xem, thêm / gỡ nhân sự phòng mình) · Nhân sự (phòng mình, giao dự án; không xem tài khoản / mật khẩu) */}
                 {tab === "proj" && me.type === "head" && headCfg && <ReadOnlyView><Projects cfg={headCfg} saveCfg={headSave} flash={flash} onSupport={supportSave} /></ReadOnlyView>}
                 {tab === "emp" && me.type === "head" && headCfg && <Employees cfg={headCfg} saveCfg={headSave} flash={flash} limited />}
+                {/* v13.80 — trưởng phòng: Kế hoạch CHỈ XEM (lưới + Lịch sử). Không sửa, không chốt bản, không So với thực tế. */}
+                {tab === "plan" && me.type === "head" && planOn && <PlanPane cfg={cfg} flash={flash} viewer
+                  saveCfg={async () => { flash("Trưởng phòng chỉ xem Kế hoạch, không sửa được.", "err"); return false; }} />}
               </>
             )}
         </main>
