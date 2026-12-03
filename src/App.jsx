@@ -7,8 +7,9 @@
        ghi đè cột giai đoạn đang mở, cộng đúng 100%.
      · core/quota.js shareCheck — MỘT chỗ tính (Dashboard + báo cáo PDF v13.86). Vai trò hiện tại, gộp về cha. Không ngưỡng; so theo % làm tròn.
        Dạng cũ { vai trò: % } (bản đầu, theo người) không cảnh báo; QuotaDialog nạp vào cột đang mở để chỉnh lại.
-     · Dashboard › Tiến độ dự án › khung chi tiết giai đoạn › Nhân sự (chỉ Admin / BOD): cột riêng "Định mức" = phần cả nhóm / định mức
-       (vd 40/22!, đỏ khi vượt); rê chuột vào → popup: định mức, phần của nhóm, giờ nhóm / tổng, vượt/còn, danh sách người trong nhóm.
+     · Dashboard › Tiến độ dự án › khung chi tiết giai đoạn › Nhân sự (chỉ Admin / BOD): dự án có định mức ở giai đoạn đó thì gom nhân sự
+       theo nhóm vai trò; tiêu đề nhóm "TK · 2 người · 297 h — 40% / định mức 22% · vượt 18" (khung đỏ khi vượt); rê chuột vào tiêu đề →
+       popup định mức. Người không thuộc nhóm có định mức nằm cuối, mục "Không có định mức".
        (Sang chốt 03/12: bỏ bảng "Vượt định mức" theo tuần; định mức theo giai đoạn thay vì cả dự án.)
    Mới ở v13.82 — Cấp bậc năng lực PM1/PM2/3D1… (bước 5/10). Nền cho đơn giá theo cấp (v13.85).
      · Danh sách cấp đặt ở VAI TRÒ CHA (cfg.roles[].levels); vai trò con dùng chung. Màn "Cấp bậc năng lực & chi phí nhân công"
