@@ -25,26 +25,38 @@ export const ProgressLegend = () => (
 export const DT_MAX_WEEKS = 16;   // biểu đồ theo tuần: tối đa 16 tuần gần nhất của giai đoạn
 /* Danh sách tên — giờ — % kèm thanh nhỏ (nhân sự / tác vụ) */
 /* v13.83 — flagOf(x) (chỉ Admin / BOD): định mức % RIÊNG GIAI ĐOẠN của NHÓM vai trò người đó (core/quota.js shareCheck).
-   Vượt → số % tô đỏ + "!"; rê chuột vào % thấy định mức. Không vượt → % như cũ (rê chuột vẫn thấy định mức). */
+   Cột % = phần của người đó (như cũ). Cột "Định mức" riêng = phần của CẢ NHÓM / định mức; vượt → đỏ + "!".
+   Rê chuột vào cột Định mức → popup (cùng kiểu popup tác vụ khi rê vào tên): onTip({ x, cx, cy, q: kết quả shareCheck }). */
 export const KvList = ({ items, total, n, withRole, onTip, flagOf }) => {
   const top = items[0]?.h || 1;
+  const fl = flagOf ? items.slice(0, n).map((x) => flagOf(x)) : null;
+  const useQ = !!fl?.some(Boolean);
+  const cols = useQ ? "grid-cols-[minmax(0,1fr)_52px_36px_64px]" : "grid-cols-[minmax(0,1fr)_52px_36px]";
   return (
     <div>
-      {items.slice(0, n).map((x, i) => (
-        <div key={i} className={`grid grid-cols-[minmax(0,1fr)_52px_36px] items-center gap-x-1.5 py-[3px] ${onTip ? "-mx-1.5 cursor-default rounded-md px-1.5 hover:bg-slate-800/70" : ""}`}
-          onMouseMove={onTip ? (e) => onTip({ x, cx: e.clientX, cy: e.clientY }) : undefined} onMouseLeave={onTip ? () => onTip(null) : undefined}>
-          <span className="truncate text-slate-200">{x.name}{withRole && x.role && <span className="ml-1.5 text-[11px] text-slate-600">{x.role}</span>}</span>
-          <span className="text-right font-mono text-slate-100">{fmtH(x.h)}</span>
-          {(() => {
-            const f = flagOf?.(x);
-            const tip = f ? `Định mức nhóm ${f.role} ở ${f.phase}: ${f.quota}% giờ giai đoạn · cả nhóm ${f.role}: ${Math.round(f.share)}% (${fmtH(f.groupHours)} / ${fmtH(f.total)} h)${f.over ? ` — vượt ${Math.round(f.share) - f.quota} điểm` : ""} · ${x.name}: ${Math.round((x.h / total) * 100)}%` : undefined;
-            return f?.over
-              ? <span className="text-right font-mono text-[11px] font-semibold text-rose-400" title={tip} onMouseMove={(e) => e.stopPropagation()}>{Math.round((x.h / total) * 100)}%!</span>
-              : <span className={`text-right font-mono text-[11px] text-slate-500 ${f ? "underline decoration-dotted decoration-slate-600 underline-offset-2" : ""}`} title={tip} onMouseMove={f ? (e) => e.stopPropagation() : undefined}>{Math.round((x.h / total) * 100)}%</span>;
-          })()}
-          <div className="col-span-3 h-[3px] overflow-hidden rounded bg-slate-800"><div className="h-full bg-teal-500" style={{ width: `${(x.h / top) * 100}%` }} /></div>
+      {useQ && (
+        <div className={`grid ${cols} gap-x-1.5 pb-0.5 text-[10px] uppercase tracking-wider text-slate-600`}>
+          <span /><span className="text-right">Giờ</span><span className="text-right">%</span><span className="text-right">Định mức</span>
         </div>
-      ))}
+      )}
+      {items.slice(0, n).map((x, i) => {
+        const f = fl?.[i];
+        return (
+          <div key={i} className={`grid ${cols} items-center gap-x-1.5 py-[3px] ${onTip ? "-mx-1.5 cursor-default rounded-md px-1.5 hover:bg-slate-800/70" : ""}`}
+            onMouseMove={onTip ? (e) => onTip({ x, cx: e.clientX, cy: e.clientY }) : undefined} onMouseLeave={onTip ? () => onTip(null) : undefined}>
+            <span className="truncate text-slate-200">{x.name}{withRole && x.role && <span className="ml-1.5 text-[11px] text-slate-600">{x.role}</span>}</span>
+            <span className="text-right font-mono text-slate-100">{fmtH(x.h)}</span>
+            <span className="text-right font-mono text-[11px] text-slate-500">{Math.round((x.h / total) * 100)}%</span>
+            {useQ && (f
+              ? <span className={`justify-self-end rounded px-1.5 font-mono text-[11px] ${f.over ? "bg-rose-500/15 font-semibold text-rose-400" : "text-slate-400"}`}
+                  onMouseMove={onTip ? (e) => { e.stopPropagation(); onTip({ x, cx: e.clientX, cy: e.clientY, q: f }); } : undefined}>
+                  {Math.round(f.share)}/{f.quota}{f.over ? "!" : ""}
+                </span>
+              : <span className="text-right text-[11px] text-slate-700">—</span>)}
+            <div className={`${useQ ? "col-span-4" : "col-span-3"} h-[3px] overflow-hidden rounded bg-slate-800`}><div className="h-full bg-teal-500" style={{ width: `${(x.h / top) * 100}%` }} /></div>
+          </div>
+        );
+      })}
     </div>
   );
 };
@@ -148,7 +160,33 @@ export const PhaseDetail = ({ cell, info, onClose, partial, projWeeks, hoursCfg,
       </div>
       {hasOtTable && otOpen && <OtByTaskTable info={info} />}
       {info.otNoDetail && <div className="text-[11.5px] text-amber-500/80 lg:col-span-3">Chưa xem được tăng ca theo tác vụ — chạy lại supabase/schema.sql (bản v4.9) trên Supabase.</div>}
-      {tip && tip.x.tasks?.length > 0 && (() => {
+      {tip?.q && (() => {
+        /* v13.83 — popup định mức nhóm vai trò (rê chuột vào cột Định mức) */
+        const q = tip.q, mem = info.people.filter((y) => flagOf?.(y)?.role === q.role);
+        const W = 340, left = tip.cx + 14 + W > window.innerWidth - 8 ? tip.cx - W - 14 : tip.cx + 14;
+        const top = Math.max(8, Math.min(window.innerHeight - 140 - (mem.length + 4) * 24, tip.cy + 14));
+        const Row = ({ k, v, cls = "text-slate-100" }) => (<><span className="text-slate-500">{k}</span><span className={`text-right font-mono ${cls}`}>{v}</span></>);
+        return (
+          <div className="pointer-events-none fixed z-[70] rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-[12.5px] shadow-2xl" style={{ left, top, width: W }}>
+            <div className="mb-1.5 font-medium text-slate-100">Định mức nhóm {q.role} · {q.phase}</div>
+            <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5">
+              <Row k="Định mức" v={`${q.quota}% giờ giai đoạn`} />
+              <Row k={`Cả nhóm ${q.role} đang chiếm`} v={`${Math.round(q.share)}%`} cls={q.over ? "font-semibold text-rose-400" : "text-teal-300"} />
+              <Row k="Giờ nhóm / tổng giai đoạn" v={`${fmtH(q.groupHours)} / ${fmtH(q.total)} h`} />
+              <Row k="Kết luận" v={q.over ? `Vượt ${Math.round(q.share) - q.quota} điểm` : `Còn ${q.quota - Math.round(q.share)} điểm`} cls={q.over ? "text-rose-400" : "text-slate-300"} />
+            </div>
+            <div className="mt-2 grid grid-cols-[minmax(0,1fr)_52px_40px] gap-2 border-t border-slate-800 pt-1.5 pb-0.5 text-[10.5px] uppercase tracking-wider text-slate-600"><span>Người trong nhóm</span><span className="text-right">Giờ</span><span className="text-right">%</span></div>
+            {mem.map((y) => (
+              <div key={y.id || y.name} className="grid grid-cols-[minmax(0,1fr)_52px_40px] gap-2 py-0.5">
+                <span className={`truncate ${y === tip.x ? "font-medium text-teal-300" : "text-slate-100"}`}>{y.name}</span>
+                <span className="text-right font-mono text-slate-200">{fmtH(y.h)}</span>
+                <span className="text-right font-mono text-slate-400">{Math.round((y.h / info.total) * 100)}%</span>
+              </div>
+            ))}
+          </div>
+        );
+      })()}
+      {tip && !tip.q && tip.x.tasks?.length > 0 && (() => {
         /* v5.6 — thẻ tác vụ của một người trong giai đoạn: Tác vụ · Giờ · % (trên tổng giờ của người đó trong giai đoạn) */
         const ts = tip.x.tasks, pc = pct100(ts.map((t) => t.h));
         const W = 340, left = tip.cx + 14 + W > window.innerWidth - 8 ? tip.cx - W - 14 : tip.cx + 14;
