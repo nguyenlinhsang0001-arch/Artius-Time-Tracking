@@ -10,6 +10,7 @@ import { DEFAULT_PHASE, LEAVE_TASKS, NO_PROJECT, OT_TASKS, PHASES, fmtH, isLeave
 import { isLight } from "../../core/theme.jsx";
 import { CTRL, inputCls } from "../../core/ui.jsx";
 import { moveInList, sortByProjOrder, useProjOrder, useRowDrag } from "../../shared/rowDrag.jsx";
+import { ProjectWeekChart } from "./ProjectWeekChart.jsx";
 import { FC_CLS, OT_MAX, REWORK_RE, buildPhaseInfo, ddmm, otLevel, pct100, pgColor, pgLevel, phaseDetailFromMemory, phaseForecast } from "./calc.jsx";
 
 export const ProgressLegend = () => (
@@ -43,7 +44,7 @@ export const KvList = ({ items, total, n, withRole, onTip }) => {
 export const WeeklyChart = ({ cell, info }) => {
   const wks = info.weeks.slice(-DT_MAX_WEEKS);
   const W = 520, H = 150, padX = 28, n = Math.max(1, wks.length);
-  const max = Math.max(1, ...wks.map((w) => w.h), info.rate || 0) * 1.15;
+  const max = Math.max(1, ...wks.map((w) => w.h)) * 1.15;
   const bw = (W - padX * 2) / n;
   let cum = cell.h - wks.reduce((a, w) => a + w.h, 0);
   const bars = wks.map((w, i) => {
@@ -60,26 +61,18 @@ export const WeeklyChart = ({ cell, info }) => {
       </g>
     );
   });
-  const ry = info.rate ? H - (info.rate / max) * H + 4 : null;
   return (
     <div>
       <svg viewBox={`0 0 ${W} ${H + 24}`} width="100%" style={{ maxWidth: W }}>
         {bars}
-        {ry != null && <line x1={padX} x2={W - padX} y1={ry} y2={ry} stroke="#fbbf24" strokeDasharray="4 4" strokeWidth="1.5" />}
       </svg>
-      {info.rate != null && (
-        <div className="mt-1.5 text-[11.5px] text-slate-500">
-          <span className="mr-1.5 inline-block w-3.5 border-t-2 border-dashed border-amber-400 align-middle" />
-          Trung bình 4 tuần gần nhất: <span className="text-amber-400">{fmtH(info.rate)} h/tuần</span>
-        </div>
-      )}
       {info.weeks.length > DT_MAX_WEEKS && <div className="mt-0.5 text-[11px] text-slate-600">Hiện {DT_MAX_WEEKS} tuần gần nhất trên tổng {info.weeks.length} tuần.</div>}
     </div>
   );
 };
 
 /* Khung chi tiết khi bấm vào ô giai đoạn (mở ngay dưới dòng dự án) */
-export const PhaseDetail = ({ cell, info, onClose, partial }) => {
+export const PhaseDetail = ({ cell, info, onClose, partial, projWeeks, hoursCfg }) => {
   const [tip, setTip] = useState(null);   // v5.6: { x: người, cx, cy } — thẻ tác vụ khi rê chuột vào tên nhân sự
   const [otOpen, setOtOpen] = useState(false);   // v5.6: bảng tăng ca theo tác vụ — mặc định thu gọn, bấm nút trong khung TĂNG CA để mở
   const hasOtTable = info.otByTask?.length > 0;
@@ -93,8 +86,17 @@ export const PhaseDetail = ({ cell, info, onClose, partial }) => {
     <div className="relative grid grid-cols-1 gap-[18px] p-4 text-[13px] lg:grid-cols-[1.25fr_1fr_1fr] lg:pr-[120px]">
       <button onClick={onClose} className="absolute right-4 top-3 h-[30px] rounded-md border border-slate-700 px-2.5 text-xs text-slate-400 hover:text-slate-100">Đóng ✕</button>
       <div>
-        <h4 className="mb-2 text-[11px] uppercase tracking-wider text-slate-500">Giờ theo tuần (màu = lũy kế so với dự kiến)</h4>
-        <WeeklyChart cell={cell} info={info} />
+        {projWeeks ? (
+          <>
+            <h4 className="mb-2 text-[11px] uppercase tracking-wider text-slate-500">Giờ theo tuần — cả dự án (đường nét đứt = kế hoạch)</h4>
+            <ProjectWeekChart projectId={cell.key.split("|")[0]} byWeek={projWeeks} selPhase={cell.ph.id} hoursCfg={hoursCfg} isOpen={cell.open} />
+          </>
+        ) : (
+          <>
+            <h4 className="mb-2 text-[11px] uppercase tracking-wider text-slate-500">Giờ theo tuần (màu = lũy kế so với dự kiến)</h4>
+            <WeeklyChart cell={cell} info={info} />
+          </>
+        )}
         {fc ? <div className={`mt-1.5 rounded-lg px-2.5 py-2 text-[12.5px] ${FC_CLS[fc.cls]}`}>{fc.short}</div>
           : <div className={`mt-1.5 rounded-lg px-2.5 py-2 text-[12.5px] ${FC_CLS[cell.b && cell.h > cell.b ? "over" : "ok"]}`}>
               {pct != null ? <>Đóng ở {pct}%{cell.h > cell.b ? ` — vượt ${fmtH(cell.h - cell.b)} h` : ""}. </> : null}
@@ -422,10 +424,16 @@ export function ProjectProgress({ cfg, weekPeople, dataTick, saveCfg, flash }) {
     )];
     if (focus) {
       const info = buildPhaseInfo(detail.get(sel), selCell, ctx);
+      /* v13.79: giờ theo tuần của CẢ dự án (cộng mọi giai đoạn) cho biểu đồ có đường kế hoạch */
+      const projWeeks = {};
+      for (const ph of phases) for (const [wk, h] of Object.entries(detail.get(`${r.p.id}|${ph.id}`)?.w || {})) {
+        const v = Number(h) || 0; if (v <= 0) continue;
+        (projWeeks[wk] ||= {})[ph.id] = (projWeeks[wk][ph.id] || 0) + v;
+      }
       out.push(
         <tr key={`${r.p.id}-detail`}>
           <td colSpan={phases.length + 4} className="bg-[#081022] p-0">
-            {info ? <PhaseDetail key={sel} cell={selCell} info={info} partial={partial} onClose={() => setSel(null)} />
+            {info ? <PhaseDetail key={sel} cell={selCell} info={info} partial={partial} projWeeks={projWeeks} hoursCfg={cfg.hours} onClose={() => setSel(null)} />
               : <div className="relative p-4 text-sm text-slate-500">
                   {detailRaw === undefined ? "Đang tải chi tiết…" : "Chưa có giờ công đã gửi vào giai đoạn này."}
                   <button onClick={() => setSel(null)} className="absolute right-4 top-3 h-[30px] rounded-md border border-slate-700 px-2.5 text-xs text-slate-400 hover:text-slate-100">Đóng ✕</button>

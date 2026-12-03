@@ -1,6 +1,12 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.78
+   ARTIUS — Quản lý giờ công theo dự án · v13.79
+   Mới ở v13.79 — Dashboard › Tiến độ dự án: biểu đồ giờ theo tuần của CẢ DỰ ÁN có đường KẾ HOẠCH (bước 2/10).
+     · Bấm ô giai đoạn → khung chi tiết: cột = giờ cả dự án mỗi tuần (chồng màu theo giai đoạn, giai đoạn đang xem đậm);
+       đường nét đứt = kế hoạch tuần đó (số người trong lưới Kế hoạch × giờ chuẩn một tuần). Dòng tổng kết: các tuần đã qua, thực tế so kế hoạch.
+     · Bỏ hẳn đường "trung bình 4 tuần gần nhất" khỏi biểu đồ. Câu dự báo "hết giờ còn lại trong ~N tuần" vẫn dựa tốc độ 4 tuần (chưa đổi).
+     · Không đọc được kế hoạch / dự án chưa có kế hoạch → chỉ vẽ giờ thực tế, ghi rõ, không báo lỗi. Database không đổi, không cần chạy SQL.
+     · File mới: src/features/dashboard/ProjectWeekChart.jsx.
    Mới ở v13.78 — Ghi lịch sử sửa kế hoạch nguồn lực (bước 1/10 của kế hoạch nâng cấp 12/2026). Chưa có màn hình mới.
      · Database: bảng artius_plan_rev — mỗi lần Admin/BOD sửa kế hoạch ghi một dòng cho từng dự án đổi (ai, lúc nào, trước → sau).
        Sửa liên tục của cùng người, cùng dự án trong 30 phút gộp một dòng; trả về như cũ thì dòng biến mất. Bản chốt cũ được nạp sẵn.

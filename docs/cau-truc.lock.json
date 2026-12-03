@@ -1,6 +1,6 @@
 {
- "version": "v13.78",
- "prevVersion": "v13.77",
+ "version": "v13.79",
+ "prevVersion": "v13.78",
  "graph": {
   "nodes": {
    "hub": "ARTIUS TIME",
@@ -836,6 +836,7 @@
    "db_accounts": "artius_accounts",
    "db_plan": "artius_plan",
    "db_snap": "artius_plan_snapshot",
+   "db_rev": "artius_plan_rev",
    "db_push": "artius_push · push_log",
    "db_meta": "artius_meta · artius_kv",
    "employees": "Nhân sự",
@@ -947,6 +948,7 @@
    "g_rls|db_meta|rule",
    "g_rls|db_plan|rule",
    "g_rls|db_push|rule",
+   "g_rls|db_rev|rule",
    "g_rls|db_snap|rule",
    "g_rls|db_ts|rule",
    "g_sqlsave|db_accounts|read",
@@ -968,6 +970,7 @@
    "hub|db_meta|store",
    "hub|db_plan|store",
    "hub|db_push|store",
+   "hub|db_rev|store",
    "hub|db_snap|store",
    "hub|db_ts|store",
    "leaveTypes|db_config|store",
@@ -1386,6 +1389,28 @@
      "update": "chỉ server",
      "delete": "chỉ server"
     }
+   },
+   "artius_plan_rev": {
+    "cols": [
+     "after",
+     "before",
+     "changed_at",
+     "changed_by",
+     "changed_by_name",
+     "id",
+     "kind",
+     "label",
+     "project_id",
+     "snapshot_id",
+     "started_at",
+     "year"
+    ],
+    "access": {
+     "select": "Admin · BOD",
+     "insert": "chỉ server",
+     "update": "chỉ server",
+     "delete": "chỉ server"
+    }
    }
   },
   "fns": {
@@ -1458,16 +1483,6 @@
     "args": "p_emp text, p_projects jsonb, p_all boolean default false",
     "definer": true,
     "file": "supabase/v9_3_truong_phong.sql"
-   },
-   "artius_plan_set": {
-    "args": "p_year int, p_rows jsonb",
-    "definer": true,
-    "file": "supabase/v12_19_bod_ke_hoach.sql"
-   },
-   "artius_plan_snapshot_add": {
-    "args": "p_year int, p_label text, p_data jsonb",
-    "definer": true,
-    "file": "supabase/v12_19_bod_ke_hoach.sql"
    },
    "artius_planning_set": {
     "args": "p_planning jsonb",
@@ -1543,6 +1558,36 @@
     "args": "bucket jsonb, cfg jsonb",
     "definer": false,
     "file": "supabase/v13_76_giai_doan_mo.sql"
+   },
+   "artius_plan_trim": {
+    "args": "w jsonb",
+    "definer": false,
+    "file": "supabase/v13_78_lich_su_ke_hoach.sql"
+   },
+   "artius_plan_norm": {
+    "args": "raw jsonb",
+    "definer": false,
+    "file": "supabase/v13_78_lich_su_ke_hoach.sql"
+   },
+   "artius_plan_rev_log": {
+    "args": "p_year int, p_old jsonb, p_new jsonb",
+    "definer": true,
+    "file": "supabase/v13_78_lich_su_ke_hoach.sql"
+   },
+   "artius_plan_rev_snap": {
+    "args": "p_snapshot_id bigint",
+    "definer": true,
+    "file": "supabase/v13_78_lich_su_ke_hoach.sql"
+   },
+   "artius_plan_set": {
+    "args": "p_year int, p_rows jsonb",
+    "definer": true,
+    "file": "supabase/v13_78_lich_su_ke_hoach.sql"
+   },
+   "artius_plan_snapshot_add": {
+    "args": "p_year int, p_label text, p_data jsonb",
+    "definer": true,
+    "file": "supabase/v13_78_lich_su_ke_hoach.sql"
    }
   },
   "cfg": [
