@@ -226,6 +226,9 @@ export function PlanActual({ plan, projects, roles, start, realWeeks, detail, dr
     return out;
   }, [detail, weeks, hoursCfg, holidays, aLim, staff]);
 
+  /* v13.82 — quân số theo đúng các tuần đang xem (vai trò người đó giữ tuần đó); tuần đang chạy = quân số hiện tại.
+     v13.83 sửa: hook phải đứng TRƯỚC các return sớm (lỗi React #310 khi đang tải → tải xong). */
+  const cap = useMemo(() => (capFor && !running ? capFor(weeks.map((w) => w.monday)) : capNow), [capFor, running, weeks, capNow]);
   if (loading) return <p className="px-4 py-8 text-sm text-slate-500">Đang tải giờ đã chấm…</p>;
   if (!doneWeeks.length && !nowW) return <p className="px-4 py-8 text-sm text-slate-500">Chưa có tuần nào đã qua có giờ gửi trong khoảng năm đang xem.</p>;
 
@@ -243,8 +246,6 @@ export function PlanActual({ plan, projects, roles, start, realWeeks, detail, dr
   /* v13.42 — quân số kỳ này và các vai trò có KẾ HOẠCH VƯỢT QUÁ số người đang có.
      Kế hoạch đặt 3 người 3D trong khi công ty chỉ có 2 thì suất đó không bao giờ chạy đủ,
      mà bảng xếp theo dự án không chỗ nào nói ra điều đó. */
-  /* v13.82 — quân số theo đúng các tuần đang xem (vai trò người đó giữ tuần đó); tuần đang chạy = quân số hiện tại */
-  const cap = useMemo(() => (capFor && !running ? capFor(weeks.map((w) => w.monday)) : capNow), [capFor, running, weeks, capNow]);
   const CAP = roles.reduce((a, r) => a + (cap.get(r.id) || 0), 0) * (running ? runFrac : 1);
   const overCap = roles.map((r) => {
     const c = (cap.get(r.id) || 0) * (running ? runFrac : 1), k = ALL.reduce((a, o) => a + (o.kh[r.id] || 0), 0);
