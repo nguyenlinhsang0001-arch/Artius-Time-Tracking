@@ -24,7 +24,7 @@ export const ProgressLegend = () => (
 
 export const DT_MAX_WEEKS = 16;   // biểu đồ theo tuần: tối đa 16 tuần gần nhất của giai đoạn
 /* Danh sách tên — giờ — % kèm thanh nhỏ (nhân sự / tác vụ) */
-/* v13.83 — flagOf(x) (chỉ Admin / BOD): định mức % của người trong TỔNG GIỜ DỰ ÁN (core/quota.js shareCheck).
+/* v13.83 — flagOf(x) (chỉ Admin / BOD): định mức % RIÊNG GIAI ĐOẠN của người (core/quota.js shareCheck).
    Vượt → số % tô đỏ + "!"; rê chuột vào % thấy định mức. Không vượt → % như cũ (rê chuột vẫn thấy định mức). */
 export const KvList = ({ items, total, n, withRole, onTip, flagOf }) => {
   const top = items[0]?.h || 1;
@@ -37,7 +37,7 @@ export const KvList = ({ items, total, n, withRole, onTip, flagOf }) => {
           <span className="text-right font-mono text-slate-100">{fmtH(x.h)}</span>
           {(() => {
             const f = flagOf?.(x);
-            const tip = f ? `Định mức ${f.role}: ${f.quota}% tổng giờ dự án · ${x.name}: ${Math.round(f.share)}% (${fmtH(f.hours)} / ${fmtH(f.total)} h)${f.over ? ` — vượt ${Math.round(f.share - f.quota)} điểm` : ""}` : undefined;
+            const tip = f ? `Định mức ${f.role} ở ${f.phase}: ${f.quota}% giờ giai đoạn · ${x.name}: ${Math.round(f.share)}% (${fmtH(f.hours)} / ${fmtH(f.total)} h)${f.over ? ` — vượt ${Math.round(f.share) - f.quota} điểm` : ""}` : undefined;
             return f?.over
               ? <span className="text-right font-mono text-[11px] font-semibold text-rose-400" title={tip} onMouseMove={(e) => e.stopPropagation()}>{Math.round((x.h / total) * 100)}%!</span>
               : <span className={`text-right font-mono text-[11px] text-slate-500 ${f ? "underline decoration-dotted decoration-slate-600 underline-offset-2" : ""}`} title={tip} onMouseMove={f ? (e) => e.stopPropagation() : undefined}>{Math.round((x.h / total) * 100)}%</span>;
@@ -435,13 +435,8 @@ export function ProjectProgress({ cfg, weekPeople, dataTick, saveCfg, flash, /* 
       const info = buildPhaseInfo(detail.get(sel), selCell, ctx);
       /* v13.79: giờ theo tuần của CẢ dự án (cộng mọi giai đoạn) cho biểu đồ có đường kế hoạch */
       const projWeeks = {};
-      /* v13.83 — giờ của từng người trên CẢ dự án (mọi giai đoạn) để so định mức % (chỉ Admin / BOD) */
-      let flagOf;
-      if (showQuota) {
-        const pe = {}; let pt = 0;
-        for (const ph of phases) for (const [eid, h] of Object.entries(detail.get(`${r.p.id}|${ph.id}`)?.e || {})) { const v = Number(h) || 0; pe[eid] = (pe[eid] || 0) + v; pt += v; }
-        flagOf = (x) => shareCheck(cfg, r.p, ctx.empById.get(x.id), pe[x.id] || 0, pt);
-      }
+      /* v13.83 — định mức % RIÊNG GIAI ĐOẠN: phần giờ của người trong giai đoạn đang xem (đúng số % hiển thị) — chỉ Admin / BOD */
+      const flagOf = showQuota ? (x) => shareCheck(cfg, r.p, selCell.ph.id, ctx.empById.get(x.id), x.h, info.total) : undefined;
       for (const ph of phases) for (const [wk, h] of Object.entries(detail.get(`${r.p.id}|${ph.id}`)?.w || {})) {
         const v = Number(h) || 0; if (v <= 0) continue;
         (projWeeks[wk] ||= {})[ph.id] = (projWeeks[wk][ph.id] || 0) + v;

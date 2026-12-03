@@ -12,7 +12,7 @@ import { ConfirmDialog, Panel, btnGhost, btnPrimary, iconBtn, inputCls } from ".
 import { moveInList, sortByProjOrder, useProjOrder, useRowDrag } from "../shared/rowDrag.jsx";
 import { SupportDialog, supHours } from "../shared/support.jsx";
 import { QuotaDialog } from "./QuotaDialog.jsx";   // v13.83
-import { hasQuota, projectQuota } from "../core/quota.js";
+import { hasQuota, quotaText } from "../core/quota.js";
 import { REFS_SQL_HINT, errMsg, isMissingFn, planRefs, purgeProjectPlan } from "./planning/planStore.js";   // v13.81
 
 /* ============================ DỰ ÁN ============================ */
@@ -322,7 +322,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
                               <button onClick={() => setEditId(null)} className={iconBtn}><X size={15} /></button></>
                           ) : (
                             <><button onClick={() => setQuotaFor(p.id)} className={`${iconBtn} ${hasQuota(p) ? "border-sky-900 text-sky-300" : ""}`}
-                                title={hasQuota(p) ? `Định mức: ${Object.entries(projectQuota(p)).map(([k, v]) => `${k} ${v}%`).join(", ")}` : "Đặt định mức % theo vai trò"}><Percent size={14} /></button>
+                                title={hasQuota(p) ? `Định mức: ${quotaText(p)}` : "Đặt định mức % theo vai trò (từng giai đoạn)"}><Percent size={14} /></button>
                           <button onClick={() => startEdit(p)} className={iconBtn}><Pencil size={14} /></button>
                               <button onClick={() => del(p.id)} disabled={checking === p.id} className={`${iconBtn} hover:border-rose-800 hover:text-rose-400 disabled:opacity-50`}>{checking === p.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}</button></>
                           )}

@@ -1,30 +1,51 @@
-/* ARTIUS TIME v13.83 — ĐỊNH MỨC % theo vai trò cho từng dự án. MỘT CHỖ TÍNH — Dashboard và báo cáo PDF (v13.86) cùng gọi.
-   Luật (Sang chốt 03/12/2026, thay bản tính theo tuần):
-     · project.quota = { vai trò cha: % } — mỗi người giữ vai trò đó được chiếm tối đa bao nhiêu % TỔNG GIỜ CỦA DỰ ÁN
-       (cộng mọi giai đoạn, giờ đã gửi, có cả OT). Vd MEP 25%: Huy 171 h / dự án 737,5 h = 23% → chưa vượt.
-     · Vai trò của người = vai trò HIỆN TẠI, gộp về vai trò cha (TL-2D → 2D). Không đặt định mức cho vai trò đó = không xét.
-     · Vượt khi phần của người đó (làm tròn như số hiển thị) > định mức (không có ngưỡng). Chỉ cảnh báo (tô đỏ + "!"), không chặn; chỉ Admin / BOD thấy. */
+/* ARTIUS TIME v13.83 — ĐỊNH MỨC % theo vai trò, RIÊNG TỪNG GIAI ĐOẠN của dự án. MỘT CHỖ TÍNH — Dashboard và báo cáo PDF
+   (v13.86) cùng gọi. Luật (Sang chốt 03/12/2026):
+     · project.quota = { P1: { TK: 30, MEP: 10 }, P2: { TK: 40, MEP: 25 }, … } — trong giai đoạn đó, mỗi người giữ vai trò
+       được chiếm tối đa bao nhiêu % TỔNG GIỜ CỦA GIAI ĐOẠN (giờ đã gửi, có cả OT). Mỗi giai đoạn một bộ định mức riêng vì
+       cơ cấu nhân sự mỗi giai đoạn khác nhau (đấu thầu / thiết kế / thi công / bảo hành).
+     · Đúng là con số % đang hiện cạnh tên người trong khung chi tiết giai đoạn (Dashboard › Tiến độ dự án).
+     · Vai trò của người = vai trò HIỆN TẠI, gộp về vai trò cha (TL-2D → 2D). Ô trống = không xét.
+     · Vượt khi số % (làm tròn như hiển thị) > định mức. Chỉ cảnh báo, không chặn; chỉ Admin / BOD thấy.
+     · Dạng cũ (bản đầu v13.83, một bộ cho cả dự án { MEP: 25 }) vẫn đọc được: coi như áp cho mọi giai đoạn. */
 import { parentRole, roleParentMap } from "./domain.jsx";
 
-export const projectQuota = (p) => (p?.quota && typeof p.quota === "object" ? p.quota : {});
-export const hasQuota = (p) => Object.values(projectQuota(p)).some((v) => Number(v) > 0);
-export const cleanQuota = (q) => Object.fromEntries(Object.entries(q || {})
-  .map(([k, v]) => [k, Math.round(Number(String(v).replace(",", ".")) || 0)]).filter(([, v]) => v > 0 && v <= 100));
+const isNum = (v) => typeof v === "number" || (typeof v === "string" && v.trim() !== "" && !isNaN(Number(v)));
+const isFlat = (q) => !!q && typeof q === "object" && Object.values(q).some(isNum);
+/* định mức của một giai đoạn: { vai trò: % } */
+export const projectQuota = (p, phaseId) => {
+  const q = p?.quota;
+  if (!q || typeof q !== "object") return {};
+  if (isFlat(q)) return q;   // dạng cũ
+  return q[phaseId] && typeof q[phaseId] === "object" ? q[phaseId] : {};
+};
+export const quotaPhases = (p) => {
+  const q = p?.quota;
+  if (!q || typeof q !== "object" || isFlat(q)) return [];
+  return Object.keys(q).filter((k) => Object.values(q[k] || {}).some((v) => Number(v) > 0));
+};
+export const hasQuota = (p) => (isFlat(p?.quota) ? Object.values(p.quota).some((v) => Number(v) > 0) : quotaPhases(p).length > 0);
+export const quotaText = (p) => (isFlat(p?.quota)
+  ? Object.entries(p.quota).map(([k, v]) => `${k} ${v}%`).join(", ")
+  : quotaPhases(p).map((ph) => `${ph}: ${Object.entries(p.quota[ph]).map(([k, v]) => `${k} ${v}%`).join(", ")}`).join(" · "));
+/* { P1: { vai trò: "30" } } (chuỗi đang gõ) → { P1: { vai trò: 30 } }, bỏ ô trống / 0 */
+export const cleanQuota = (byPhase) => Object.fromEntries(Object.entries(byPhase || {}).map(([ph, q]) => [ph, Object.fromEntries(Object.entries(q || {})
+  .map(([k, v]) => [k, Math.round(Number(String(v).replace(",", ".")) || 0)]).filter(([, v]) => v > 0 && v <= 100))])
+  .filter(([, q]) => Object.keys(q).length));
 
-/* Phần giờ của một người trong dự án so với định mức vai trò của họ.
-   → null (không đặt định mức) | { role, quota, share (%), hours, total, over } */
-export const shareCheck = (cfg, project, emp, hours, total) => {
+/* Phần giờ của một người trong GIAI ĐOẠN so với định mức vai trò của họ ở giai đoạn đó.
+   → null (không đặt) | { role, phase, quota, share (%), hours, total, over } */
+export const shareCheck = (cfg, project, phaseId, emp, hours, total) => {
   if (!emp || !(total > 0)) return null;
   const role = parentRole(roleParentMap(cfg), emp.role);
-  const q = Number(projectQuota(project)[role]);
+  const q = Number(projectQuota(project, phaseId)[role]);
   if (!role || !(q > 0)) return null;
   const share = (Number(hours) / total) * 100;
-  return { role, quota: q, share, hours: Number(hours) || 0, total, over: Math.round(share) > q };   // so theo số % hiển thị (làm tròn) để màn hình và cảnh báo khớp nhau
+  return { role, phase: phaseId, quota: q, share, hours: Number(hours) || 0, total, over: Math.round(share) > q };   // so theo số % hiển thị
 };
 
-/* Gợi ý từ lưới Kế hoạch: phần giờ dự án MỘT người của vai trò đó chiếm.
-   = tuần-người của vai trò / (số người cùng lúc của vai trò × tổng tuần-người của dự án). Làm tròn 5%, tối thiểu 5%.
-   plan = { roleId: [số người từng cột tuần] } của dự án (đã gộp vai trò). */
+/* Gợi ý từ lưới Kế hoạch (lưới không chia giai đoạn → dùng cho giai đoạn đang mở): phần giờ MỘT người của mỗi vai trò
+   = tuần-người của vai trò / (số người cùng lúc của vai trò × tổng tuần-người dự án). Làm tròn 5%, tối thiểu 5%.
+   Tổng (định mức × số người) của mọi vai trò ≈ 100%; không vai trò nào > 100%. plan = { roleId: [số người từng tuần] }. */
 export const suggestQuota = (planOfProject) => {
   const roles = Object.entries(planOfProject || {}).map(([rid, w]) => [rid, (Array.isArray(w) ? w : []).map(Number).filter((x) => x > 0)]).filter(([, v]) => v.length);
   const T = roles.reduce((a, [, v]) => a + v.reduce((x, y) => x + y, 0), 0);
