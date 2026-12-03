@@ -1,6 +1,12 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.77
+   ARTIUS — Quản lý giờ công theo dự án · v13.78
+   Mới ở v13.78 — Ghi lịch sử sửa kế hoạch nguồn lực (bước 1/10 của kế hoạch nâng cấp 12/2026). Chưa có màn hình mới.
+     · Database: bảng artius_plan_rev — mỗi lần Admin/BOD sửa kế hoạch ghi một dòng cho từng dự án đổi (ai, lúc nào, trước → sau).
+       Sửa liên tục của cùng người, cùng dự án trong 30 phút gộp một dòng; trả về như cũ thì dòng biến mất. Bản chốt cũ được nạp sẵn.
+     · artius_plan_set / artius_plan_snapshot_add chuyển sang supabase/v13_78_lich_su_ke_hoach.sql. Cách lưu kế hoạch giữ NGUYÊN;
+       ghi lịch sử nằm trong khối bắt lỗi riêng nên hỏng lịch sử cũng không chặn việc lưu.
+     · Cần chạy supabase/v13_78_lich_su_ke_hoach.sql một lần. Chưa chạy: app vẫn chạy như v13.77.
    Mới ở v13.77 — Event công ty: chọn mô tả cho từng ngày khi chấm giờ (src/shared/dayDesc.jsx).
      · Tab Tác vụ: sửa "Event công ty" có khung "Danh sách mô tả cho nhân viên chọn" → cfg.tasks[].descOptions.
        Có descOptions = bắt buộc mô tả; dòng "Khác (tự ghi)" luôn có sẵn.
