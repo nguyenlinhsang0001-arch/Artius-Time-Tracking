@@ -4,7 +4,7 @@ import {
   Plus, Trash2, Lock, Pencil, Check, X, GripVertical, Loader2, RotateCcw, ChevronUp,
 } from "lucide-react";
 import { serverHours } from "../data.js";
-import { DEFAULT_DEPTS, DEPTS, DEPTS_SEE_ALL, LEAVE_PALETTE, fmtH, isIdleTask, isOtName, leaveShort, norm, renameRoleOf, changeRole, planningRecodeRole, roleParentMap, roleInfo, roleLabel, taskRoles, uid } from "../core/domain.jsx";
+import { DEFAULT_DEPTS, DEPTS, DEPTS_SEE_ALL, LEAVE_PALETTE, fmtH, isIdleTask, isOtName, leaveShort, norm, renameRoleOf, changeRole, planningRecodeRole, roleParentMap, levelHistoryOf, roleInfo, roleLabel, taskRoles, uid } from "../core/domain.jsx";
 import { isEventTask } from "../shared/dayDesc.jsx";   // v13.77: danh sách mô tả cho Event công ty
 import { fmt } from "../core/date.jsx";
 import { ConfirmDialog, btnPrimary, iconBtn, inputCls, selectCls } from "../core/ui.jsx";
@@ -677,6 +677,9 @@ export function Tasks({ cfg, saveCfg, flash }) {
         </div>
       </div>
 
+      {/* v13.82 — cấp bậc năng lực theo vai trò cha */}
+      <LevelPanel cfg={cfg} saveCfg={saveCfg} flash={flash} roles={roles} parentMap={parentMap} />
+
       {/* bóng của vai trò đang kéo, bám theo con trỏ */}
       {drag && dragRole && (
         <span style={{ left: drag.x, top: drag.y, width: drag.w }}
@@ -781,3 +784,59 @@ export function Tasks({ cfg, saveCfg, flash }) {
   );
 }
 
+
+/* v13.82 — Cấp bậc năng lực: mỗi VAI TRÒ CHA một danh sách cấp (vd PM1, PM2, PM3). Vai trò con dùng chung cấp của cha.
+   Mã cấp viết hoa, không trùng giữa các vai trò. Không bỏ được cấp đang có người giữ (kể cả trong lịch sử cấp) —
+   bỏ thì giờ công cũ của họ trỏ vào một cấp không còn. Cấp của từng người nhập ở tab Nhân sự (tay hoặc file Excel). */
+const LEVEL_RE = /^[A-Z0-9][A-Z0-9-]{0,9}$/;
+function LevelPanel({ cfg, saveCfg, flash, roles, parentMap }) {
+  const panelCls = "rounded-xl border border-slate-800 bg-slate-900";
+  const [draft, setDraft] = useState({});   // rid -> chuỗi đang gõ
+  const parents = roles.filter((r) => !parentMap[r.id]);
+  const used = new Map();   // cấp -> số người giữ (hiện tại hoặc trong lịch sử)
+  for (const e of cfg.employees || []) for (const l of new Set(levelHistoryOf(e).map((h) => h.level))) if (l) used.set(l, (used.get(l) || 0) + 1);
+  const nowCnt = new Map();
+  for (const e of cfg.employees || []) if (e.level && !e.resignedAt) nowCnt.set(e.level, (nowCnt.get(e.level) || 0) + 1);
+  const save = async (r, raw) => {
+    const list = [...new Set(String(raw).split(/[,;\s]+/).map((x) => x.trim().toUpperCase()).filter(Boolean))];
+    const bad = list.find((x) => !LEVEL_RE.test(x));
+    if (bad) return flash(`Mã cấp "${bad}" không hợp lệ — chỉ chữ in hoa, số, gạch ngang, tối đa 10 ký tự.`, "err");
+    const other = new Map(roles.filter((x) => x.id !== r.id).flatMap((x) => (x.levels || []).map((l) => [l, x.id])));
+    const dup = list.find((x) => other.has(x));
+    if (dup) return flash(`Cấp ${dup} đã thuộc vai trò ${other.get(dup)}.`, "err");
+    const gone = (r.levels || []).filter((x) => !list.includes(x) && used.get(x));
+    if (gone.length) return flash(`Không bỏ được ${gone.join(", ")}: còn ${gone.map((x) => used.get(x)).reduce((a, b) => a + b, 0)} người đang / đã giữ cấp này. Đổi cấp của họ ở tab Nhân sự trước.`, "err");
+    if (JSON.stringify(list) === JSON.stringify(r.levels || [])) return setDraft((d) => { const n = { ...d }; delete n[r.id]; return n; });
+    const ok = await saveCfg({ ...cfg, roles: cfg.roles.map((x) => (x.id === r.id ? (list.length ? { ...x, levels: list } : (({ levels, ...rest }) => rest)(x)) : x)) });   // eslint-disable-line no-unused-vars
+    if (ok !== false) { setDraft((d) => { const n = { ...d }; delete n[r.id]; return n; }); flash(list.length ? `Cấp của ${r.id}: ${list.join(", ")}.` : `Đã bỏ cấp của ${r.id}.`); }
+  };
+  return (
+    <div className={panelCls}>
+      <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-3 py-3 md:px-4">
+        <h3 className="text-sm font-medium text-slate-100">Cấp bậc năng lực</h3>
+        <span className="text-[11px] text-slate-500">mỗi vai trò chính một danh sách cấp, cách nhau dấu phẩy · vai trò gộp vào team dùng cấp của team</span>
+      </div>
+      <div className="divide-y divide-slate-800 px-3 md:px-4">
+        {parents.map((r) => {
+          const kids = Object.keys(parentMap).filter((k) => parentMap[k] === r.id);
+          const val = draft[r.id] ?? (r.levels || []).join(", ");
+          return (
+            <div key={r.id} className="grid items-center gap-2 py-2.5 md:grid-cols-[200px_minmax(0,1fr)_auto]">
+              <div className="text-sm text-slate-200"><span className="mr-1.5 font-mono text-xs text-teal-400">{r.id}</span>{r.name}
+                {kids.length > 0 && <span className="ml-1.5 text-[10.5px] text-slate-500">+ {kids.join(", ")}</span>}</div>
+              <input value={val} onChange={(e) => setDraft((d) => ({ ...d, [r.id]: e.target.value }))}
+                onKeyDown={(e) => { if (e.key === "Enter") save(r, val); if (e.key === "Escape") setDraft((d) => { const n = { ...d }; delete n[r.id]; return n; }); }}
+                onBlur={() => draft[r.id] !== undefined && save(r, val)}
+                placeholder={`vd ${r.id}1, ${r.id}2, ${r.id}3`} aria-label={`Cấp của ${r.id}`}
+                className={`h-9 font-mono uppercase ${inputCls}`} />
+              <div className="flex flex-wrap gap-1 text-[11px] text-slate-500">
+                {(r.levels || []).length ? r.levels.map((l) => <span key={l} className="rounded border border-slate-700 px-1.5 py-0.5">{l} · {nowCnt.get(l) || 0} người</span>)
+                  : <span className="text-slate-600">chưa đặt cấp</span>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

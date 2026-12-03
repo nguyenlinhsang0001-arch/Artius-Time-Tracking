@@ -46,7 +46,7 @@ const GROUPS = PA_GROUPS;   // v13.59: dùng chung với file Excel
 void PA_ORDER;
 
 export function PlanActual({ plan, projects, roles, start, realWeeks, detail, draft = [], staff, hoursCfg, prole = (r) => r, loading = false,
-  hidden = new Set(), support = [], /* v13.42 */ cap = new Map(), lim = { tol: 15, mix: 30 },
+  hidden = new Set(), support = [], /* v13.42 */ cap: capNow = new Map(), /* v13.82 */ capFor = null, lim = { tol: 15, mix: 30 },
   /* v13.43 — chỉnh ngưỡng ngay tại đây; không truyền onLim (hoặc chỉ xem) thì nút biến mất */
   onLim = null, flash = null,
   /* v13.44 — để tính hệ số tải trong khối BỔ SUNG, đúng công thức của tab Nhân sự */
@@ -243,6 +243,8 @@ export function PlanActual({ plan, projects, roles, start, realWeeks, detail, dr
   /* v13.42 — quân số kỳ này và các vai trò có KẾ HOẠCH VƯỢT QUÁ số người đang có.
      Kế hoạch đặt 3 người 3D trong khi công ty chỉ có 2 thì suất đó không bao giờ chạy đủ,
      mà bảng xếp theo dự án không chỗ nào nói ra điều đó. */
+  /* v13.82 — quân số theo đúng các tuần đang xem (vai trò người đó giữ tuần đó); tuần đang chạy = quân số hiện tại */
+  const cap = useMemo(() => (capFor && !running ? capFor(weeks.map((w) => w.monday)) : capNow), [capFor, running, weeks, capNow]);
   const CAP = roles.reduce((a, r) => a + (cap.get(r.id) || 0), 0) * (running ? runFrac : 1);
   const overCap = roles.map((r) => {
     const c = (cap.get(r.id) || 0) * (running ? runFrac : 1), k = ALL.reduce((a, o) => a + (o.kh[r.id] || 0), 0);

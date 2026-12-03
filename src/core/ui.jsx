@@ -29,7 +29,7 @@ export function ThemeToggle() {
   );
 }
 
-export const APP_VERSION = "v13.81";
+export const APP_VERSION = "v13.82";
 /* v4.1 — Cài app (PWA). Bắt sự kiện "beforeinstallprompt" ngay lúc nạp module (trước khi React vẽ) để không lỡ.
    Chrome/Edge (máy tính, Android): bấm "Cài app" hiện hộp cài của trình duyệt.
    iPhone/iPad: Safari không có hộp cài — hiện hướng dẫn "Chia sẻ → Thêm vào MH chính".
@@ -144,7 +144,7 @@ export function ConfirmDialog({ open, title, desc, confirmLabel = "Xoá", cancel
           <AlertTriangle size={20} className="mt-0.5 shrink-0 text-amber-400" />
           <div className="min-w-0">
             <h4 className="text-sm font-semibold text-slate-50">{title}</h4>
-            {desc && <p className="mt-1 text-sm text-slate-400">{desc}</p>}
+            {desc && <div className="mt-1 text-sm text-slate-400">{desc}</div>}   {/* v13.82: div — desc có thể là danh sách */}
           </div>
         </div>
         <div className="mt-5 grid grid-cols-2 gap-2">

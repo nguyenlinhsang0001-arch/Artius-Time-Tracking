@@ -6,7 +6,7 @@ import {
 import { DEFAULT_HOURS, DOW, addDays, dFull, dLabel, effortHoursFor, firstOfMonth, lastOfMonth, fmt, makeHolidayIndex, mondayOf, mondaysDue, parseD, prevYm, ymOf, ymsBetween } from "../../core/date.jsx";
 import { daysBetween, stdHours } from "../../core/stdHours.js";
 import { dbTs, dbTsSent, ensureMonths, loadDB, loadXlsx, useDataTick, weekDone } from "../../core/db.jsx";
-import { DEFAULT_PHASE, DEPTS, LEAVE_TASKS, NO_PROJECT, OT_TASKS, PHASES, budgetTotal, empNameTag, fmtH, isIdleTask, isLeaveTask, isOtId, isResigned, norm, otBandKey, otDayKind, otRateFor, otText, phaseLabel, projBudgets, roleTitle, supportKind, taskText } from "../../core/domain.jsx";
+import { allLevels, levelOn, levelText, roleParentMap, DEFAULT_PHASE, DEPTS, LEAVE_TASKS, NO_PROJECT, OT_TASKS, PHASES, budgetTotal, empNameTag, fmtH, isIdleTask, isLeaveTask, isOtId, isResigned, norm, otBandKey, otDayKind, otRateFor, otText, phaseLabel, projBudgets, roleTitle, supportKind, taskText } from "../../core/domain.jsx";
 import { CTRL, DateRangeField, FilterButton, Panel, btnGhost, btnPrimary, inputCls, selectCls } from "../../core/ui.jsx";
 import { ALLOC_ST, allocLimits, allocState } from "../../shared/alloc.jsx";
 import { ProjectProgress } from "./ProjectProgress.jsx";
@@ -31,12 +31,12 @@ export function Dashboard({ cfg, saveCfg, flash, tabs = ["res", "proj", "ppl", "
   /* v13.11 — lọc theo vai trò: chỉ vai trò đang có người (chưa nghỉ việc), thu theo bộ phận đang chọn */
   const [fRole, setFRole] = useState("all");
   useEffect(() => { setFRole("all"); }, [fDept]);
+  /* v13.82 — lọc theo CẤP: mỗi giờ công xét cấp của người chấm TẠI NGÀY CHẤM (levelOn), không phải cấp hiện tại.
+     "__none__" = Chưa có cấp. Danh sách người chưa chấm giờ nào thì xét cấp hiện tại. */
+  const [fLevel, setFLevel] = useState("all");
+  const levelOpts = useMemo(() => allLevels(cfg), [cfg.roles]);   // eslint-disable-line react-hooks/exhaustive-deps
   /* v13.13 — lọc theo TEAM: dùng bảng Gộp vai trò của Kế hoạch (vd TL-2D → 2D) để teamleader đi cùng team của mình */
-  const teamMerge = useMemo(() => {
-    const m = cfg.planning?.merge || {}, ids = new Set((cfg.roles || []).map((r) => r.id)), out = {};
-    for (const [k, v] of Object.entries(m)) if (ids.has(k) && ids.has(v) && k !== v && !m[v]) out[k] = v;   // một tầng, như lưới Kế hoạch
-    return out;
-  }, [cfg.planning?.merge, cfg.roles]);
+  const teamMerge = useMemo(() => roleParentMap(cfg), [cfg.planning?.merge, cfg.roles]);   // eslint-disable-line react-hooks/exhaustive-deps -- v13.81: luật chung
   const teamOf = (rid) => teamMerge[rid] || rid;
   const roleOpts = useMemo(() => {
     const present = new Set((cfg.employees || []).filter((e) => !isResigned(e) && e.role && (fDept === "all" || (e.dept || "") === fDept)).map((e) => e.role));
@@ -80,8 +80,10 @@ export function Dashboard({ cfg, saveCfg, flash, tabs = ["res", "proj", "ppl", "
   const stdByEmp = useMemo(() => new Map((cfg.employees || []).map((e) => [e.id,
     stdHours({ ...stdRule, emp: e, entered: () => sentToday.has(e.id) })])), [cfg.employees, periodDays, hoursCfg, holidaySet, todayK, sentToday]); // eslint-disable-line react-hooks/exhaustive-deps
   const stdForEmp = (eid) => stdByEmp.get(eid) ?? stdHours({ ...stdRule, entered: () => sentToday.has(eid) });
-  const clearFilters = () => { setFDept("all"); setFRole("all"); setQ(""); };
-  const hasFilter = fDept !== "all" || fRole !== "all" || q.trim() !== "";
+  const clearFilters = () => { setFDept("all"); setFRole("all"); setFLevel("all"); setQ(""); };
+  const hasFilter = fDept !== "all" || fRole !== "all" || fLevel !== "all" || q.trim() !== "";
+  const lvKey = (l) => l || "__none__";
+  const levelAt = (eid, d) => { const e = empMap.get(eid); return e ? levelOn(e, d) : ""; };
   const today = fmt(now);
   /* v13.8 — kỳ theo Tuần / Tháng chứa ngày anchor; kỳ hiện tại tính tới hôm nay */
   const clip = (d) => (d > today ? today : d);
@@ -192,6 +194,7 @@ export function Dashboard({ cfg, saveCfg, flash, tabs = ["res", "proj", "ppl", "
   const agg = useMemo(() => {
     if (!data) return null;
     const detail = data.detail.filter((d) => matchEmp(d.empId)
+      && (fLevel === "all" || lvKey(levelAt(d.empId, d.date)) === fLevel)
       && (fProj === "all" || d.projectId === fProj)
       && (fPhase === "all" || (d.projectId !== NO_PROJECT && !isLeaveTask(d.taskId) && (d.phaseId || DEFAULT_PHASE) === fPhase)));
     const by = (fn) => { const m = new Map(); for (const d of detail) m.set(fn(d), (m.get(fn(d)) || 0) + d.hours); return m; };
@@ -228,7 +231,20 @@ export function Dashboard({ cfg, saveCfg, flash, tabs = ["res", "proj", "ppl", "
     const byProj = new Map([...[...byProj0].filter(([k]) => k !== NO_PROJECT), ...[...byProj0].filter(([k]) => k === NO_PROJECT)]);
     const byPhase = by((d) => (d.projectId === NO_PROJECT || isLeaveTask(d.taskId) ? null : d.phaseId || DEFAULT_PHASE));
     return { detail, leaveTotal, byProj, projCount: [...byProj.keys()].filter((k) => k !== NO_PROJECT).length, byEmp: by((d) => d.empId), byTask: by((d) => d.taskId), byPhase, matrix, otByEmp, otTotal, effortByEmp, effortTotal, idleByEmp, idleTotal, total: detail.reduce((s, d) => s + d.hours, 0) };
-  }, [data, matchEmp, fProj, fPhase, hoursCfg, holidaySet]);
+  }, [data, matchEmp, fProj, fPhase, hoursCfg, holidaySet, fLevel]);   // eslint-disable-line react-hooks/exhaustive-deps
+  /* v13.82 — giờ công theo cấp (cấp tại ngày chấm) trong kỳ và bộ lọc đang chọn */
+  const byLevel = useMemo(() => {
+    if (!agg || !levelOpts.length) return [];
+    const m = new Map();
+    for (const d of agg.detail) {
+      if (isLeaveTask(d.taskId)) continue;
+      const l = levelAt(d.empId, d.date), o = m.get(l) || { l, h: 0, ppl: new Set() };
+      o.h += d.hours; o.ppl.add(d.empId); m.set(l, o);
+    }
+    const ord = new Map(levelOpts.map((l, i) => [l, i]));
+    return [...m.values()].sort((a, b) => (a.l ? ord.get(a.l) ?? 999 : 1e4) - (b.l ? ord.get(b.l) ?? 999 : 1e4));
+  }, [agg, levelOpts]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const staffShown = (cfg.employees || []).filter((e) => !isResigned(e) && matchEmp(e.id) && (fLevel === "all" || lvKey(e.level) === fLevel));
 
   const exportExcel = async () => {
     const XLSX = await loadXlsx();
@@ -239,6 +255,7 @@ export function Dashboard({ cfg, saveCfg, flash, tabs = ["res", "proj", "ppl", "
       "Số nhân sự": agg.byEmp.size, "Số dự án": agg.projCount,
       "Bộ phận": fDept === "all" ? "Tất cả" : fDept,
       "Vai trò": fRole === "all" ? "Tất cả" : fRole,
+      "Cấp": fLevel === "all" ? "Tất cả" : fLevel === "__none__" ? "Chưa có cấp" : fLevel,
       "Dự án lọc": fProj === "all" ? "Tất cả" : projLabel(fProj),
       "Giai đoạn lọc": fPhase === "all" ? "Tất cả" : phaseLabel(fPhase),
       "Từ khoá tìm": q.trim() || "—",
@@ -248,7 +265,7 @@ export function Dashboard({ cfg, saveCfg, flash, tabs = ["res", "proj", "ppl", "
     // sort trên bản sao — tránh sửa trực tiếp mảng đang nằm trong state
     const detail = [...agg.detail].sort((a, b) => a.date.localeCompare(b.date)).map((d) => ({
       "Ngày": d.date, "Thứ": DOW[(parseD(d.date).getDay() + 6) % 7],
-      "Nhân sự": empName(d.empId), "Bộ phận": empDept(d.empId), "Vai trò": empTitle(d.empId),
+      "Nhân sự": empName(d.empId), "Bộ phận": empDept(d.empId), "Vai trò": empTitle(d.empId), "Cấp (ngày chấm)": levelOpts.length ? levelText(levelAt(d.empId, d.date)) : "",
       "Dự án": projLabel(d.projectId), "Loại": supportKind(cfg, d.empId, d.projectId, d.date), "Giai đoạn": d.projectId === NO_PROJECT || isLeaveTask(d.taskId) ? "" : phaseLabel(d.phaseId),
       "Hạng mục": taskLabel(d.taskId), "Tăng ca cho tác vụ": isOtId(d.taskId) ? (d.otFor ? taskLabel(d.otFor) : "Chưa rõ") : "",
       "Ghi chú": d.note || "", "Giờ": d.hours,
@@ -405,7 +422,7 @@ export function Dashboard({ cfg, saveCfg, flash, tabs = ["res", "proj", "ppl", "
               {loading && <Loader2 className="shrink-0 animate-spin text-slate-500" size={16} />}
             </div>
             {/* v13.12 — bộ phận + vai trò gom vào nút phễu */}
-            <FilterButton count={(fDept !== "all" ? 1 : 0) + (fRole !== "all" ? 1 : 0)} onClear={() => { setFDept("all"); setFRole("all"); }}>
+            <FilterButton count={(fDept !== "all" ? 1 : 0) + (fRole !== "all" ? 1 : 0) + (fLevel !== "all" ? 1 : 0)} onClear={() => { setFDept("all"); setFRole("all"); setFLevel("all"); }}>
               <select value={fDept} onChange={(e) => setFDept(e.target.value)} className={selectCls} aria-label="Bộ phận">
                 <option value="all">Tất cả bộ phận</option>
                 {DEPTS.map((d) => <option key={d} value={d}>{d}</option>)}
@@ -414,6 +431,13 @@ export function Dashboard({ cfg, saveCfg, flash, tabs = ["res", "proj", "ppl", "
                 <option value="all">Mọi vai trò</option>
                 {roleOpts.map((r) => <option key={r.id} value={r.id}>{r.id} · {r.name}{r.extra.length ? ` + ${r.extra.join(", ")}` : ""}</option>)}
               </select>
+              {levelOpts.length > 0 && (
+                <select value={fLevel} onChange={(e) => setFLevel(e.target.value)} className={selectCls} aria-label="Cấp">
+                  <option value="all">Mọi cấp</option>
+                  {levelOpts.map((l) => <option key={l} value={l}>{l}</option>)}
+                  <option value="__none__">Chưa có cấp</option>
+                </select>
+              )}
             </FilterButton>
             <div className="relative w-full sm:w-56">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
@@ -431,13 +455,30 @@ export function Dashboard({ cfg, saveCfg, flash, tabs = ["res", "proj", "ppl", "
           {!agg ? <p className="px-4 py-6 text-sm text-slate-500">Đang tải…</p> : dTab === "off" ? (
             /* v11.1 — việc chung, trống việc, vắng mặt: năng lực của kỳ không đổ được vào dự án nào */
             <OffProject cfg={cfg} detail={agg.detail} stdOf={stdForEmp}
-              staff={cfg.employees.filter((e) => !isResigned(e) && matchEmp(e.id))}
+              staff={staffShown}
               empName={empName} taskLabel={taskLabel} />
           ) : (
+            <>
+            {dTab === "ppl" && byLevel.length > 0 && (
+              /* v13.82 — giờ công theo cấp (cấp tại ngày chấm); bấm một cấp để lọc */
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-800 px-3 py-2 text-[12px] md:px-4">
+                <span className="mr-1 text-[11px] uppercase tracking-wider text-slate-500">Theo cấp</span>
+                {byLevel.map((x) => {
+                  const k = lvKey(x.l), on = fLevel === k, tot = byLevel.reduce((a, y) => a + y.h, 0);
+                  return (
+                    <button key={k} onClick={() => setFLevel(on ? "all" : k)} title={on ? "Bỏ lọc cấp" : "Lọc theo cấp này"}
+                      className={`rounded-md border px-2 py-1 ${on ? "border-teal-700 bg-teal-950 text-teal-200" : x.l ? "border-slate-700 text-slate-300 hover:border-slate-500" : "border-dashed border-amber-800 text-amber-300"}`}>
+                      <b className="font-mono">{levelText(x.l)}</b> · {fmtH(x.h)} h · {tot ? Math.round((x.h / tot) * 100) : 0}% · {x.ppl.size} người
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <StaffAllocation matrix={agg.matrix} otByEmp={agg.otByEmp} effortByEmp={agg.effortByEmp} idleByEmp={agg.idleByEmp} std={stdBase} stdOf={stdForEmp} cfg={cfg}
-              staff={cfg.employees.filter((e) => !isResigned(e) && matchEmp(e.id))}
+              staff={staffShown}
               empName={empName} projMapById={projMapById} detail={agg.detail}
               projDetail={data.detail} taskLabel={taskLabel} view={dTab === "mtx" ? "matrix" : "people"} />
+            </>
           )}
         </Panel>
       )}

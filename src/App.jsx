@@ -1,6 +1,18 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.81
+   ARTIUS — Quản lý giờ công theo dự án · v13.82
+   Mới ở v13.82 — Cấp bậc năng lực PM1/PM2/3D1… (bước 5/10). Nền cho đơn giá theo cấp (v13.85).
+     · Danh sách cấp đặt ở VAI TRÒ CHA (cfg.roles[].levels) — Tác vụ › Phòng ban & vai trò › "Cấp bậc năng lực"; vai trò con dùng chung.
+       Không bỏ được cấp đang có người giữ (kể cả lịch sử).
+     · Nhân sự: employee.level + levelHistory [{ level, from }] (domain: levelHistoryOf, levelOn, withLevelHistory, changeLevel, roleLevels).
+       "Chưa có cấp" hợp lệ; mục đầu giữ đúng ngày (không ép "từ trước"). Sửa ở khung nhân sự (trưởng phòng không sửa cấp).
+     · File Excel mẫu + nhập một lần (features/levelExcel.js): sheet "Danh sách cấp" + "Cấp nhân sự"; xem tóm tắt + dòng lỗi rồi mới nhập.
+     · Giờ công gắn cấp TẠI NGÀY CHẤM: cột artius_hours.cap_bac (SQL artius_level_on, cùng luật levelOn). Lên cấp giữa năm không đổi số cũ.
+     · Dashboard › Nhân sự: lọc theo cấp (phễu) + dải "Theo cấp" (giờ, %, số người; bấm để lọc); Excel chi tiết có cột "Cấp (ngày chấm)".
+     · Kế hoạch › So với thực tế: quân số các tuần đã qua đếm theo vai trò người đó giữ ĐÚNG TUẦN ĐÓ (ResourcePlan.capFor), gồm cả người nay
+       đã nghỉ việc; tuần đang chạy vẫn dùng quân số hiện tại.
+     · SQL: supabase/v13_82_cap_bac.sql — cột cap_bac, artius_level_on; artius_flatten_ts + artius_config_roles_trg chuyển từ v13_69;
+       dựng lại bảng giờ một lần (gồm thay đổi v13.81) và so tổng giờ với bảng công — lệch là tự huỷ.
    Mới ở v13.81 — Chuẩn hoá vai trò / dự án + dọn dữ liệu cũ (bước 4/10).
      · Đổi mã vai trò (Nhân sự › Tác vụ › Phòng ban & vai trò): có hộp xác nhận ghi rõ số dữ liệu đổi theo; lưới kế hoạch, bản chốt,
        lịch sử kế hoạch đổi theo qua hàm SQL artius_plan_recode_role; thiết lập đổi cả gộp vai trò + khối tổng (planningRecodeRole).

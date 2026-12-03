@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { CalendarRange, Camera, Download, Loader2, Merge, Redo2, RotateCcw, Save, Search, Undo2, X } from "lucide-react";
 import { addDays, fmt, mondayOf, parseD } from "../../core/date.jsx";
 import { dbTs, dbTsSent, ensureMonths, useDataTick, weekDone } from "../../core/db.jsx";
-import { ROLES, isResigned, roleParentMap } from "../../core/domain.jsx";
+import { ROLES, goneOnDay, isResigned, notYetOnDay, roleOn, roleParentMap } from "../../core/domain.jsx";
 import { CTRL, Panel, btnGhost, btnPrimary } from "../../core/ui.jsx";
 import { allocLimits } from "../../shared/alloc.jsx";
 import { PER_YEAR, PLAN_YEARS, diffCells, foldMerged, joinYears, normalizeYear, planLimits, prunePlan, realWeeksOfYears, slotIndexOf, splitYears, weeksOfYears } from "./planCalc.js";
@@ -154,6 +154,23 @@ export default function ResourcePlan({ cfg, saveCfg, flash, readOnly: ro = false
     for (const e of planStaff) if (e.role) h.set(e.role, (h.get(e.role) || 0) + 1);
     return { head: h, cap: new Map([...h].map(([k, v]) => [k, +(v * avail).toFixed(2)])) };
   }, [planStaff, avail]);
+  /* v13.82 — QUÂN SỐ TUẦN ĐÃ QUA: đếm theo vai trò người đó giữ ĐÚNG TUẦN ĐÓ (roleOn ngày thứ Hai) và người còn làm tuần đó
+     (kể cả người nay đã nghỉ việc), thay vì vai trò hiện tại của người đang làm. Bình quân qua các tuần đang xem.
+     Tuần đang chạy và tương lai vẫn dùng quân số hiện tại (cap). */
+  const capFor = useCallback((mondays) => {
+    if (!mondays?.length) return cap;
+    const sum = new Map();
+    for (const mon of mondays) {
+      const sun = fmt(addDays(parseD(mon), 6));
+      for (const e of cfg.employees || []) {
+        if (e.noPlan || goneOnDay(e, mon) || notYetOnDay(e, sun)) continue;
+        const r0 = roleOn(e, mon); if (!r0) continue;
+        const rid = merge[r0] || r0;
+        sum.set(rid, (sum.get(rid) || 0) + 1);
+      }
+    }
+    return new Map([...sum].map(([k, v]) => [k, +((v / mondays.length) * avail).toFixed(2)]));
+  }, [cfg.employees, merge, avail, cap]);
   const statRoles = useMemo(() => { const h = new Set(totals?.hidden || []); return roles.filter((r) => !h.has(r.id)); }, [roles, totals]);
 
   /* dự án chưa có dòng nào → điền sẵn các vai trò cơ bản (dòng toàn 0, chưa tính là "đã sửa").
@@ -455,7 +472,7 @@ export default function ResourcePlan({ cfg, saveCfg, flash, readOnly: ro = false
           <PlanActual plan={plan} projects={everyProject} roles={roles} start={start} realWeeks={realWeeks} hidden={hidden}
             support={Array.isArray(cfg.support) ? cfg.support : []}
             detail={ts?.detail || []} draft={ts?.draft || []} staff={planStaff} hoursCfg={cfg.hours} prole={prole} loading={!ts}
-            cap={cap} lim={planLimits(cfg)} flash={flash}
+            cap={cap} capFor={capFor} lim={planLimits(cfg)} flash={flash}
             holidays={cfg.holidays || []} aLim={allocLimits(cfg)}
             onLim={readOnly ? null : async (tol, mix) => {
               const ok = await saveCfg({ ...cfg, planTol: tol, planMix: mix });

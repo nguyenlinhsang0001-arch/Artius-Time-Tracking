@@ -360,3 +360,33 @@ export const planningRecodeRole = (planning, old, id) => {
   }
   return p;
 };
+
+/* v13.82 — CẤP BẬC NĂNG LỰC (PM1, PM2, 3D1…). Danh sách cấp đặt ở VAI TRÒ CHA: cfg.roles[].levels = ["PM1", "PM2", "PM3"];
+   vai trò con (gộp vào cha, vd TL-2D → 2D) dùng chung cấp của cha (quyết định 5.4 của BOD).
+   Nhân sự: employee.level = cấp hiện tại; employee.levelHistory = [{ level, from }] theo from tăng dần, from "" = từ trước.
+   Khác vai trò: chưa có cấp là trạng thái hợp lệ ("" = Chưa có cấp), và ngày bắt đầu đầu tiên KHÔNG bị ép về "từ trước"
+   (HR có thể ghi "PM2 từ 01/01/2026" — trước đó là chưa có cấp). Lên cấp giữa năm không làm sai giờ cũ: giờ công lấy
+   cấp TẠI NGÀY CHẤM (levelOn — SQL artius_level_on cùng luật, cột artius_hours.cap_bac). */
+export const NO_LEVEL = "Chưa có cấp";
+export const levelText = (l) => l || NO_LEVEL;
+export const roleLevels = (cfg, rid) => {
+  const p = parentRole(roleParentMap(cfg), rid);
+  const r = (cfg?.roles || []).find((x) => x.id === p);
+  return Array.isArray(r?.levels) ? r.levels : [];
+};
+export const allLevels = (cfg) => [...new Set((cfg?.roles || []).flatMap((r) => (Array.isArray(r.levels) ? r.levels : [])))];
+export const levelHistoryOf = (e) => (Array.isArray(e?.levelHistory) && e.levelHistory.length ? e.levelHistory
+  : e?.level ? [{ level: e.level, from: "" }] : []);
+export const levelOn = (e, d) => { let l = ""; for (const h of levelHistoryOf(e)) if (!h.from || h.from <= d) l = h.level || ""; return l; };
+export const withLevelHistory = (e, hist) => {
+  const byDate = new Map();
+  for (const h of [...hist].sort((a, b) => (a.from || "").localeCompare(b.from || ""))) byDate.set(h.from || "", h.level || "");
+  const out = [];
+  for (const [from, level] of [...byDate].sort((a, b) => a[0].localeCompare(b[0]))) if (!out.length || out[out.length - 1].level !== level) out.push({ level, from });
+  if (out.length && !out[0].level) out.shift();   // mở đầu bằng "chưa có cấp" = không cần ghi
+  const { levelHistory, level, ...rest } = e;   // eslint-disable-line no-unused-vars
+  if (!out.length) return rest;
+  const cur = out[out.length - 1].level;
+  return out.length === 1 && !out[0].from ? { ...rest, level: cur } : { ...rest, level: cur, levelHistory: out };
+};
+export const changeLevel = (e, level, from) => withLevelHistory(e, [...levelHistoryOf(e), { level, from }]);

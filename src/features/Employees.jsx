@@ -1,13 +1,13 @@
 /* ARTIUS TIME v11 — tách từ App.jsx, nội dung giữ nguyên. */
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
-  Download, Plus, Trash2, Loader2, Lock, RotateCcw, Pencil, Check, X, Copy, Unlock, Eye, EyeOff, UserMinus, UserCheck,
+  Download, Plus, Trash2, Loader2, Lock, RotateCcw, Pencil, Check, X, Copy, Unlock, Eye, EyeOff, UserMinus, UserCheck, Upload,
 } from "lucide-react";
 import { fetchTsStamps } from "../data.js";
 import { accountsApi, normUsername, USERNAME_RE, PASSWORD_MIN } from "../auth.js";
 import { fmt, pad } from "../core/date.jsx";
 import { dbTsSent, empHoursAll, loadXlsx, purgeEmpTs, useDataTick } from "../core/db.jsx";
-import { DEPTS, fmtH, isLeaveTask, isResigned, LEAVE_TASKS, NO_PROJECT, norm, OT_TASKS, roleHistoryOf, roleInfo, roleLabel, ROLES, roleTitle, supportList, taskText, uid, useIsMobile, withRoleHistory } from "../core/domain.jsx";
+import { DEPTS, fmtH, isLeaveTask, isResigned, LEAVE_TASKS, NO_PROJECT, norm, OT_TASKS, roleHistoryOf, roleInfo, roleLabel, ROLES, roleTitle, supportList, taskText, uid, useIsMobile, withRoleHistory, levelHistoryOf, withLevelHistory, roleLevels, levelText } from "../core/domain.jsx";
 import { ConfirmDialog, DateField, btnBase, btnGhost, btnPrimary, iconBtn, inputCls, selectCls } from "../core/ui.jsx";
 import { SupportPanel } from "../shared/support.jsx";
 import { Dashboard } from "./dashboard/Dashboard.jsx";
@@ -184,6 +184,14 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
     } catch (e) { flash(e.message, "err"); return false; }
   };
 
+  /* v13.82 — kết quả đọc file cấp bậc, chờ xác nhận */
+  const [lvImport, setLvImport] = useState(null);
+  const applyLvImport = async () => {
+    const r = lvImport; setLvImport(null);
+    if (!r?.next) return;
+    const ok = await saveCfg(r.next);
+    if (ok !== false) flash(`Đã nhập cấp bậc: ${r.roleChanges.length} vai trò, ${r.empChanges.length} người.`);
+  };
   /* ---- khung thêm / sửa ---- */
   const openAdd = () => setDlg({ kind: "emp", empId: null, accId: null, hadAcc: false, autoUser: true,
     f: { code: "", name: "", dept: fDept || DEPTS[0], role: "", projects: [], username: "", password: genPassword(), access: "emp" } });
@@ -192,7 +200,7 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
     // sửa người đã có sẵn: KHÔNG tự gợi ý tên đăng nhập khi đổi họ tên, kẻo đổi tên một người chưa có tài khoản
     // lại vô tình điền tên đăng nhập và bị chặn vì thiếu mật khẩu
     setDlg({ kind: "emp", empId: e.id, accId: a?.id || null, hadAcc: !!a, autoUser: false,
-      f: { code: e.code || "", name: e.name, startedAt: e.startedAt || "", roleHistory: roleHistoryOf(e), roleFrom: fmt(new Date()), dept: e.dept, role: e.role || "", projects: Array.isArray(e.projects) ? e.projects : [], allProjects: !!e.allProjects, noPlan: !!e.noPlan, username: a?.username || "", password: a?.password || "", access: a ? accessOfAcc(a) : "emp" } });
+      f: { code: e.code || "", name: e.name, startedAt: e.startedAt || "", roleHistory: roleHistoryOf(e), roleFrom: fmt(new Date()), levelHistory: levelHistoryOf(e), level: e.level || "", levelFrom: e.level ? fmt(new Date()) : "", dept: e.dept, role: e.role || "", projects: Array.isArray(e.projects) ? e.projects : [], allProjects: !!e.allProjects, noPlan: !!e.noPlan, username: a?.username || "", password: a?.password || "", access: a ? accessOfAcc(a) : "emp" } });
   };
   const openAddAdmin = () => setDlg({ kind: "admin", empId: null, accId: null, hadAcc: false, autoUser: false, f: { username: "", password: genPassword(), access: "admin" } });
   const openEditAdmin = (a) => setDlg({ kind: "admin", empId: a.empId || null, accId: a.id, hadAcc: true, autoUser: false, f: { username: a.username, password: a.password, access: accessOfAcc(a) } });
@@ -228,7 +236,18 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
         if ((f.role || "") !== (hist.length ? hist[hist.length - 1].role : "")) hist.push({ role: f.role || "", from: f.roleFrom || today });
         if (hist.some((h) => h.from && h.from > today)) return flash("Ngày hiệu lực của vai trò không được ở tương lai — tới đúng ngày đó hãy đổi.", "err");
       }
-      const finish = (e) => (hist ? withRoleHistory(withStart(e), hist) : withStart(e));
+      /* v13.82 — lịch sử cấp: giống vai trò, nhưng "chưa có cấp" hợp lệ và mục đầu giữ đúng ngày ghi (không ép "từ trước").
+         Người mới: cấp chọn là cấp từ đầu. Trưởng phòng (limited) không sửa cấp. */
+      let lhist = null;
+      if (!limited) {
+        const today = fmt(new Date());
+        lhist = [...(f.levelHistory || [])];
+        const lastL = lhist.length ? lhist[lhist.length - 1].level : "";
+        if ((f.level || "") !== lastL) lhist.push({ level: f.level || "", from: f.levelFrom || (lastL ? today : "") });   // chưa từng có cấp + để trống = từ trước
+        if (lhist.some((h) => h.from && h.from > today)) return flash("Ngày hiệu lực của cấp không được ở tương lai — tới đúng ngày đó hãy đổi.", "err");
+      }
+      const finish0 = (e) => (hist ? withRoleHistory(withStart(e), hist) : withStart(e));
+      const finish = (e) => (lhist ? withLevelHistory(finish0(e), lhist) : finish0(e));
       const ok = await saveCfg({ ...cfg, employees: dlg.empId ? cfg.employees.map((e) => (e.id === id ? finish({ ...e, ...row }) : e)) : [...cfg.employees, finish({ id, ...row })] });
       const accOk = ok !== false && (!wantsAcc || (await pushAccount(id, acc, f)));
       setBusy(false);
@@ -399,7 +418,7 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
     const XLSX = await loadXlsx();
     const rows = visible.filter((e) => accByEmp.has(e.id)).map((e) => {
       const a = accByEmp.get(e.id);
-      return { "Mã NV": e.code || "", "Họ và tên": e.name, "Phòng ban": e.dept, "Vai trò": roleTitle(e.role), "Tên đăng nhập": a.username, "Trạng thái": a.disabled ? "Đã khoá" : "Đang dùng" };
+      return { "Mã NV": e.code || "", "Họ và tên": e.name, "Phòng ban": e.dept, "Vai trò": roleTitle(e.role), "Cấp": e.level || "", "Tên đăng nhập": a.username, "Trạng thái": a.disabled ? "Đã khoá" : "Đang dùng" };
     });
     if (!rows.length) return flash("Không có tài khoản nào trong danh sách đang lọc.", "err");
     const ws = XLSX.utils.json_to_sheet(rows);
@@ -429,7 +448,12 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
   const empRow = (e) => {
     const a = accByEmp.get(e.id);
     const dim = a?.disabled ? "text-slate-500" : "";
-    const roleTag = e.role ? <span className="rounded border border-slate-700 px-1.5 py-0.5 font-mono text-[10px] text-teal-300">{roleLabel(e.role) || e.role}</span> : null;
+    const roleTag = e.role ? <>
+      <span className="rounded border border-slate-700 px-1.5 py-0.5 font-mono text-[10px] text-teal-300">{roleLabel(e.role) || e.role}</span>
+      {/* v13.82 — cấp hiện tại; vai trò có danh sách cấp mà người này chưa có cấp thì nhắc */}
+      {!limited && (e.level ? <span className="ml-1 rounded border border-sky-900 px-1.5 py-0.5 font-mono text-[10px] text-sky-300" title="Cấp hiện tại">{e.level}</span>
+        : roleLevels(cfg, e.role).length > 0 && <span className="ml-1 rounded border border-dashed border-amber-800 px-1.5 py-0.5 text-[10px] text-amber-400">chưa có cấp</span>)}
+    </> : null;
     /* v12.17 — người không tính vào Kế hoạch nguồn lực (vd đang thử việc): hiện nhãn, bấm để bật lại */
     const roleEl = e.noPlan ? (
       <span className="inline-flex flex-wrap items-center gap-1">{roleTag}
@@ -522,6 +546,24 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
         <button onClick={exportAccounts} className={`whitespace-nowrap ${btnGhost}`}><Download size={14} /> Xuất tài khoản</button>
         <button onClick={openAdd} className={`whitespace-nowrap ${btnPrimary}`}><Plus size={14} /> Thêm nhân sự</button>
         </>}
+        {/* v13.82 — cấp bậc qua Excel: tải mẫu, HR điền, tải lên một lần */}
+        {!limited && !readOnly && (
+          <div className="col-span-2 flex flex-wrap items-center gap-2 text-xs text-slate-500 xl:col-span-5">
+            <span>Cấp bậc năng lực:</span>
+            <button onClick={async () => { try { const { exportLevelTemplate } = await import("./levelExcel.js"); await exportLevelTemplate(cfg); } catch (x) { flash(`Chưa xuất được — ${x.message}`, "err"); } }}
+              className={`whitespace-nowrap ${btnGhost}`}><Download size={14} /> Tải file mẫu</button>
+            <label className={`cursor-pointer whitespace-nowrap ${btnGhost}`}>
+              <Upload size={14} /> Nhập từ Excel
+              <input type="file" accept=".xlsx,.xls" className="hidden" onChange={async (ev) => {
+                const file = ev.target.files?.[0]; ev.target.value = "";
+                if (!file) return;
+                try { const { readLevelFile } = await import("./levelExcel.js"); setLvImport(await readLevelFile(file, cfg)); }
+                catch (x) { flash(`Không đọc được file — ${x.message}`, "err"); }
+              }} />
+            </label>
+            <span>{cfg.employees.filter((e) => !e.resignedAt && e.level).length}/{cfg.employees.filter((e) => !e.resignedAt).length} người đã có cấp</span>
+          </div>
+        )}
       </div>
       <div className="px-3.5 pb-2.5 text-xs text-slate-500">
         {visible.length === actList.length ? `${visible.length} nhân sự` : `${visible.length} / ${actList.length} nhân sự`}
@@ -775,6 +817,48 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
                   </div>
                 );
               })()}
+              {/* v13.82 — cấp bậc năng lực (theo danh sách cấp của vai trò cha, đặt ở Tác vụ › Phòng ban & vai trò) */}
+              {!limited && (() => {
+                const opts = roleLevels(cfg, f.role);
+                const hist = f.levelHistory || [];
+                const last = hist.length ? hist[hist.length - 1].level : "";
+                const changed = (f.level || "") !== last;
+                const setHist = (h) => setF({ levelHistory: h, ...(!changed ? { level: h.length ? h[h.length - 1].level : "" } : {}) });
+                return (
+                  <div className="rounded-md border border-slate-800 bg-slate-950/50 px-2.5 py-2 text-[13px]">
+                    <div className="flex items-center gap-2">
+                      <span className="w-[118px] shrink-0 text-xs text-slate-500">Cấp bậc</span>
+                      <select value={f.level || ""} onChange={(e) => setF({ level: e.target.value })} className={`min-w-0 flex-1 ${selectCls}`} aria-label="Cấp bậc">
+                        <option value="">— Chưa có cấp —</option>
+                        {[...new Set([...opts, ...(f.level && !opts.includes(f.level) ? [f.level] : [])])].map((l) => <option key={l} value={l}>{l}{opts.includes(l) ? "" : " (không thuộc vai trò này)"}</option>)}
+                      </select>
+                    </div>
+                    {!opts.length && <div className="mt-1 text-[11.5px] text-slate-500">Vai trò này chưa có danh sách cấp — đặt ở Tác vụ › Phòng ban &amp; vai trò.</div>}
+                    {changed && dlg.empId && (
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <span className="w-[118px] shrink-0 text-xs text-amber-400">{last ? "Cấp mới từ ngày" : "Có cấp từ ngày"}</span>
+                        <DateField value={f.levelFrom} onChange={(v) => setF({ levelFrom: v })} className="w-[180px]" />
+                        {!last && (f.levelFrom ? <button type="button" onClick={() => setF({ levelFrom: "" })} className={iconBtn} title="Để trống = từ trước"><X size={14} /></button>
+                          : <span className="text-[11px] text-slate-500">trống = từ trước</span>)}
+                      </div>
+                    )}
+                    {hist.length > 0 && (
+                      <>
+                        <div className="mb-1 mt-2 text-xs text-slate-500">Lịch sử cấp</div>
+                        {hist.map((h, i) => (
+                          <div key={`${h.level}|${h.from}|${i}`} className="flex items-center gap-2 py-0.5">
+                            <span className="min-w-0 flex-1 truncate font-mono text-slate-300">{levelText(h.level)}</span>
+                            {!h.from && i === 0
+                              ? <span className="w-[180px] text-center text-xs text-slate-500">từ trước</span>
+                              : <DateField value={h.from} onChange={(v) => setHist(hist.map((x, k) => (k === i ? { ...x, from: v } : x)))} className="w-[180px]" />}
+                            <button type="button" onClick={() => setHist(hist.filter((_, k) => k !== i))} className={iconBtn} title="Xoá mục này"><X size={14} /></button>
+                          </div>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
               {/* v13.67 (R6) — ngày vào làm. Trống = như trước: coi như đã làm từ trước mọi kỳ. Có ngày thì những ngày trước đó
                   không tính giờ chuẩn, không bị coi thiếu giờ, không bị nhắc nộp, không tính quân số Kế hoạch. */}
               <div className="flex items-center gap-2">
@@ -854,6 +938,19 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
   return (
     <div className="space-y-3 md:space-y-4">
       <div className="inline-flex max-w-full gap-1 overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-1">
+        {lvImport && (
+          <ConfirmDialog open tone="ok" cancelLabel="Huỷ"
+            title={lvImport.next ? "Nhập cấp bậc từ Excel?" : "Chưa nhập được file cấp bậc"}
+            desc={<div className="max-h-[50vh] space-y-2 overflow-y-auto text-left text-[13px]">
+              {lvImport.roleChanges.length > 0 && <div><b>Danh sách cấp ({lvImport.roleChanges.length} vai trò):</b>{lvImport.roleChanges.map((x) => <div key={x.id} className="font-mono text-xs">{x.id}: {x.from.join(", ") || "—"} → {x.to.join(", ") || "—"}</div>)}</div>}
+              {lvImport.empChanges.length > 0 && <div><b>Cấp nhân sự ({lvImport.empChanges.length} người):</b>{lvImport.empChanges.map((x, i) => <div key={i} className="text-xs">{x.name}: {x.from || "chưa có"} → <b>{x.to}</b> {x.since ? `từ ${x.since.split("-").reverse().join("/")}` : "từ trước"}</div>)}</div>}
+              {!lvImport.roleChanges.length && !lvImport.empChanges.length && <div>File không có thay đổi nào.</div>}
+              {lvImport.errors.length > 0 && <div className="text-rose-300"><b>{lvImport.errors.length} dòng lỗi (bỏ qua):</b>{lvImport.errors.map((x, i) => <div key={i} className="text-xs">{x}</div>)}</div>}
+            </div>}
+            confirmLabel={lvImport.next && (lvImport.roleChanges.length || lvImport.empChanges.length) ? "Nhập" : "Đóng"}
+            onConfirm={lvImport.next && (lvImport.roleChanges.length || lvImport.empChanges.length) ? applyLvImport : () => setLvImport(null)}
+            onCancel={() => setLvImport(null)} />
+        )}
         {[["emp", "Nhân sự", actList.length], ["gone", "Nhân sự nghỉ việc", goneList.length], ...(onSupport ? [["sup", "Hỗ trợ dự án", supportList(cfg).filter((x) => x.until >= fmt(new Date())).length]] : []), ["admin", "Tài khoản BOD / Admin", loose.length]].filter(([k]) => !limited || k === "emp").map(([k, l, n]) => (
           <button key={k} onClick={() => setSub(k)}
             className={`h-9 whitespace-nowrap rounded-md px-4 text-sm ${sub === k ? "bg-slate-800 font-medium text-slate-50" : "text-slate-400 hover:text-slate-200"}`}>

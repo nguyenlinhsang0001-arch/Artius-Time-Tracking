@@ -53,39 +53,8 @@ returns text language sql immutable set search_path = public as $$
 $$;
 
 -- ---------- 3. Bung MỘT bảng công (người, tháng) ----------
-create or replace function public.artius_flatten_ts(p_emp text, p_ym text, p_value text, p_emp_cfg jsonb)
-returns int language plpgsql security definer set search_path = public as $$
-declare
-  j jsonb;
-  n int;
-begin
-  delete from public.artius_hours where emp_id = p_emp and ym = p_ym;
-  if p_value is null then return 0; end if;
-  begin
-    j := p_value::jsonb;
-  exception when others then
-    return 0;                                   -- JSON hỏng: bỏ qua, không làm hỏng việc lưu bảng công
-  end;
-  insert into public.artius_hours (emp_id, ym, row_no, ngay, project_id, phase_id, task_id, ot_for, vai_tro, gio, da_gui)
-  select p_emp, p_ym, (rw.i - 1)::int, d.key::date,
-         coalesce(rw.r ->> 'projectId', ''),
-         coalesce(nullif(rw.r ->> 'phaseId', ''), 'P2'),
-         coalesce(rw.r ->> 'taskId', ''),
-         coalesce(rw.r ->> 'otFor', ''),
-         public.artius_role_on(coalesce(p_emp_cfg, '{}'::jsonb), d.key::date),
-         (d.value #>> '{}')::numeric,
-         coalesce(case when jsonb_typeof(j -> 'sent') = 'object' then j -> 'sent' end, '{}'::jsonb) ? d.key
-  from jsonb_array_elements(case when jsonb_typeof(j -> 'rows') = 'array' then j -> 'rows' else '[]'::jsonb end)
-         with ordinality as rw(r, i)
-       cross join lateral jsonb_each(case when jsonb_typeof(rw.r -> 'days') = 'object' then rw.r -> 'days' else '{}'::jsonb end) as d
-  where d.key ~ '^\d{4}-\d{2}-\d{2}$'
-    and jsonb_typeof(d.value) = 'number'
-    and (d.value #>> '{}')::numeric > 0
-  on conflict (emp_id, ym, row_no, ngay) do update set gio = excluded.gio;   -- trùng khoá ngày (không nên có): giữ số sau
-  get diagnostics n = row_count;
-  return n;
-end $$;
-revoke all on function public.artius_flatten_ts(text, text, text, jsonb) from public, anon, authenticated;
+-- artius_flatten_ts() — KHÔNG định nghĩa ở đây nữa (v13.82, K09). Bản đang chạy (thêm cột cap_bac) nằm ở
+-- supabase/v13_82_cap_bac.sql. Dựng database mới: chạy file này RỒI v13_82 — trigger bên dưới gọi hàm theo tên lúc chạy.
 
 -- nhân sự trong config (một phần tử employees) theo id
 create or replace function public.artius_emp_cfg(p_emp text)
@@ -126,46 +95,9 @@ create trigger artius_ts_flatten
   after insert or update or delete on public.artius_ts
   for each row execute function public.artius_ts_flatten_trg();
 
--- ---------- 5. Trigger trên artius_config: đổi vai trò / lịch sử vai trò → cập nhật vai_tro của người đó ----------
--- Chỉ người có role hoặc roleHistory khác đi mới bị tính lại, nên lưu thiết lập bình thường gần như không tốn gì.
-create or replace function public.artius_config_roles_trg()
-returns trigger language plpgsql security definer set search_path = public as $$
-declare
-  r record;
-begin
-  if new.id <> 'main' then return new; end if;
-  begin
-    for r in
-      with nw as (
-        select e ->> 'id' as id, e
-        from jsonb_array_elements(case when jsonb_typeof(new.value::jsonb -> 'employees') = 'array'
-                                       then new.value::jsonb -> 'employees' else '[]'::jsonb end) as e
-      ), od as (
-        select e ->> 'id' as id, e
-        from jsonb_array_elements(case when tg_op = 'UPDATE' and jsonb_typeof(old.value::jsonb -> 'employees') = 'array'
-                                       then old.value::jsonb -> 'employees' else '[]'::jsonb end) as e
-      )
-      select nw.id, nw.e from nw left join od on od.id = nw.id
-      where od.id is null
-         or coalesce(nw.e -> 'role', 'null') is distinct from coalesce(od.e -> 'role', 'null')
-         or coalesce(nw.e -> 'roleHistory', 'null') is distinct from coalesce(od.e -> 'roleHistory', 'null')
-    loop
-      update public.artius_hours h
-         set vai_tro = public.artius_role_on(r.e, h.ngay)
-       where h.emp_id = r.id
-         and h.vai_tro is distinct from public.artius_role_on(r.e, h.ngay);
-    end loop;
-  exception when others then
-    raise warning 'artius_hours: bỏ qua lỗi khi cập nhật vai trò: %', sqlerrm;
-  end;
-  return new;
-end $$;
-revoke all on function public.artius_config_roles_trg() from public, anon, authenticated;
-
-drop trigger if exists artius_config_roles on public.artius_config;
-create trigger artius_config_roles
-  after insert or update on public.artius_config
-  for each row execute function public.artius_config_roles_trg();
+-- ---------- 5. Trigger trên artius_config ----------
+-- artius_config_roles_trg() + trigger artius_config_roles — KHÔNG định nghĩa ở đây nữa (v13.82, K09).
+-- Bản đang chạy (tính lại cả vai_tro và cap_bac) nằm ở supabase/v13_82_cap_bac.sql.
 
 -- ---------- 6. Dựng lại toàn bộ (Admin trong app, hoặc SQL Editor) ----------
 -- Trả về: số dòng giờ, tổng giờ trong bảng phẳng, tổng giờ đếm thẳng từ artius_ts — hai tổng phải bằng nhau.
@@ -209,7 +141,10 @@ create policy "artius_hours_read" on public.artius_hours
          or emp_id in (select unnest(public.artius_managed_emps())));
 
 -- ---------- 8. Dựng lần đầu ----------
-select * from public.artius_hours_rebuild();
+-- v13.82: hàm bung nằm ở v13_82_cap_bac.sql; dựng database mới thì v13_82 tự dựng lại bảng giờ. Ở đây chỉ dựng khi đã có hàm.
+do $$ begin
+  if to_regprocedure('public.artius_flatten_ts(text,text,text,jsonb)') is not null then perform public.artius_hours_rebuild(); end if;
+end $$;
 
 -- ---------- KIỂM TRA (tuỳ chọn — chạy riêng từng câu trong SQL Editor) ----------
 -- (a) Tổng giờ theo dự án × giai đoạn: bảng phẳng phải khớp artius_usage() (cột all_hours / sent_hours).
