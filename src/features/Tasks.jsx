@@ -4,10 +4,11 @@ import {
   Plus, Trash2, Lock, Pencil, Check, X, GripVertical, Loader2, RotateCcw, ChevronUp,
 } from "lucide-react";
 import { serverHours } from "../data.js";
-import { DEFAULT_DEPTS, DEPTS, DEPTS_SEE_ALL, LEAVE_PALETTE, fmtH, isIdleTask, isOtName, leaveShort, norm, renameRoleOf, changeRole, roleInfo, roleLabel, taskRoles, uid } from "../core/domain.jsx";
+import { DEFAULT_DEPTS, DEPTS, DEPTS_SEE_ALL, LEAVE_PALETTE, fmtH, isIdleTask, isOtName, leaveShort, norm, renameRoleOf, changeRole, planningRecodeRole, roleParentMap, roleInfo, roleLabel, taskRoles, uid } from "../core/domain.jsx";
 import { isEventTask } from "../shared/dayDesc.jsx";   // v13.77: danh sách mô tả cho Event công ty
 import { fmt } from "../core/date.jsx";
 import { ConfirmDialog, btnPrimary, iconBtn, inputCls, selectCls } from "../core/ui.jsx";
+import { REFS_SQL_HINT, errMsg, isMissingFn, planRefs, recodeRolePlan } from "./planning/planStore.js";   // v13.81
 
 /* ============================ HẠNG MỤC ============================ */
 /* v13.66 (R11) — tab này KHÔNG còn đường nào xoá giờ công.
@@ -72,7 +73,8 @@ export function Tasks({ cfg, saveCfg, flash }) {
   /* v13.14 — gộp vai trò vào team (thiết lập chung planning.merge = { con: cha }, vd TL-2D → 2D), chuyển từ tab Kế hoạch sang đây.
      Một tầng: vai trò đã là team chính (có vai trò khác gộp vào) thì không gộp tiếp được. Dùng cho lưới Kế hoạch và bộ lọc theo team. */
   const mergeRaw = cfg.planning?.merge || {};
-  const teamOfRole = (rid) => (mergeRaw[rid] && roles.some((x) => x.id === mergeRaw[rid]) && !mergeRaw[mergeRaw[rid]] ? mergeRaw[rid] : "");
+  const parentMap = roleParentMap(cfg);   // v13.81: luật gộp dùng chung (core/domain.jsx)
+  const teamOfRole = (rid) => parentMap[rid] || "";
   const kidsOf = (rid) => roles.filter((x) => teamOfRole(x.id) === rid).map((x) => x.id);
   const setTeam = async (child, parent) => {
     const m = { ...mergeRaw };
@@ -214,6 +216,7 @@ export function Tasks({ cfg, saveCfg, flash }) {
         return { ...t, roles: taskRoles(t).filter((x) => x !== r.id) };
       }),
       employees: cfg.employees.map((e) => (e.role === r.id ? changeRole(e, "", fmt(new Date())) : e)),   // v13.68: ghi vào lịch sử vai trò
+      planning: planningRecodeRole(cfg.planning, r.id, null),   // v13.81: gỡ khỏi gộp vai trò / khối tổng
     });
     if (ok !== false) flash(n ? `Đã xoá vai trò. ${n} tác vụ của vai trò này chuyển sang ngừng dùng, giờ đã chấm giữ nguyên.` : "Đã xoá vai trò.");
   };
@@ -265,7 +268,40 @@ export function Tasks({ cfg, saveCfg, flash }) {
       roles: roles.map((r) => (r.id === old ? { ...r, id } : r)),
       tasks: cfg.tasks.map((t) => (taskRoles(t).includes(old) ? { ...t, roles: taskRoles(t).map((x) => (x === old ? id : x)) } : t)),
       employees: cfg.employees.map((e) => renameRoleOf(e, old, id)),   // v13.68: đổi cả mã trong lịch sử vai trò
+      planning: planningRecodeRole(cfg.planning, old, id),   // v13.81: gộp vai trò, khối tổng
     };
+  };
+  /* v13.81 — đổi mã vai trò: lưới kế hoạch, bản chốt, lịch sử kế hoạch đổi theo (hàm SQL), rồi mới lưu thiết lập.
+     Lưu thiết lập lỗi → đổi ngược dữ liệu kế hoạch về mã cũ. Chưa chạy SQL v13.81 → không cho đổi (tránh dữ liệu mồ côi). */
+  const [pendingRecode, setPendingRecode] = useState(null);   // { old, id, next, refs }
+  const askRecode = async (old, id, next) => {
+    try { setPendingRecode({ old, id, next, refs: await planRefs("role", old) }); }
+    catch (x) { flash(isMissingFn(x) ? `Chưa đổi được mã vai trò — ${REFS_SQL_HINT}` : `Chưa kiểm tra được dữ liệu kế hoạch — ${errMsg(x)}`, "err"); }
+  };
+  const doRecode = async () => {
+    const d = pendingRecode; setPendingRecode(null);
+    if (!d) return;
+    try { await recodeRolePlan(d.old, d.id); }
+    catch (x) { flash(`Chưa đổi được mã — ${errMsg(x)}`, "err"); return; }
+    const ok = await saveCfg(d.next);
+    if (ok === false) {
+      try { await recodeRolePlan(d.id, d.old); } catch { /* báo bên dưới */ }
+      flash("Chưa lưu được thiết lập — đã trả dữ liệu kế hoạch về mã cũ.", "err");
+      return;
+    }
+    if (cur === `r:${d.old}`) setSel(`r:${d.id}`);
+    flash(`Đã đổi mã ${d.old} → ${d.id}.`);
+  };
+  /* v13.81 — không cho xoá vai trò còn số người trong lưới kế hoạch */
+  const askDelRole = async (r) => {
+    let refs;
+    try { refs = await planRefs("role", r.id); }
+    catch (x) { flash(isMissingFn(x) ? `Chưa xoá được vai trò — ${REFS_SQL_HINT}` : `Chưa kiểm tra được dữ liệu kế hoạch — ${errMsg(x)}`, "err"); return; }
+    if (refs.plan > 0) {
+      flash(`Không xoá được ${r.id}: còn ${String(+Number(refs.weeks).toFixed(2)).replace(".", ",")} tuần-người trong kế hoạch (${refs.plan} dòng, năm ${(refs.years || []).join(", ")}). Gỡ ở Kế hoạch › Nhập liệu trước, hoặc đổi mã thay vì xoá.`, "err");
+      return;
+    }
+    setPendingRoleDel(r);
   };
   /* Enter: sai thì báo lỗi và ở lại ô đang sửa. Rời ô (blur): hợp lệ thì lưu, sai thì giữ giá trị cũ. */
   const commitEdit = async (fromBlur) => {
@@ -279,6 +315,7 @@ export function Tasks({ cfg, saveCfg, flash }) {
     }
     setEdit(null);
     if (!next) return;
+    if (e.kind === "code") return askRecode(e.key, e.value.trim().toUpperCase(), next);   // v13.81: xác nhận + đổi cả dữ liệu kế hoạch
     const ok = await saveCfg(next);
     if (ok !== false && e.kind === "code" && cur === `r:${e.key}`) setSel(`r:${e.value.trim().toUpperCase()}`);
   };
@@ -630,7 +667,7 @@ export function Tasks({ cfg, saveCfg, flash }) {
                           {roles.filter((x) => x.id !== r.id && !teamOfRole(x.id)).map((x) => <option key={x.id} value={x.id}>→ {x.id}</option>)}
                         </select>
                       )}
-                      <button onClick={() => setPendingRoleDel(r)} title="Xoá vai trò" className={miniDel}><Trash2 size={13} /></button>
+                      <button onClick={() => askDelRole(r)} title="Xoá vai trò" className={miniDel}><Trash2 size={13} /></button>
                     </span>
                   ))}
                 </div>
@@ -710,6 +747,15 @@ export function Tasks({ cfg, saveCfg, flash }) {
         confirmLabel="Xoá vai trò"
         onConfirm={confirmDelRole}
         onCancel={() => setPendingRoleDel(null)}
+      />
+
+      <ConfirmDialog
+        open={!!pendingRecode}
+        title={`Đổi mã vai trò ${pendingRecode?.old || ""} → ${pendingRecode?.id || ""}?`}
+        desc={pendingRecode ? `Đổi theo ở mọi nơi: tác vụ, nhân sự và lịch sử vai trò, gộp vai trò, giờ công (tự tính lại), lưới kế hoạch (${pendingRecode.refs.plan || 0} dòng), bản chốt (${pendingRecode.refs.snap || 0} bản), lịch sử kế hoạch (${pendingRecode.refs.rev || 0} dòng). Đổi ngược lại được bằng cách đổi mã lần nữa.` : ""}
+        confirmLabel="Đổi mã"
+        onConfirm={doRecode}
+        onCancel={() => setPendingRecode(null)}
       />
 
       <ConfirmDialog

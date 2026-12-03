@@ -12,6 +12,8 @@ là mất khoá chấm công quá hạn.
   (khi đó bấm "Dựng lại bảng giờ" trong app rồi chạy lại).
 - v13.74: **chạy lại** `v13_71_tong_hop_bang_phang.sql` (đã sửa: tăng ca chỉ nhận theo khung `otBands`). Cổng y như trên;
   trong lúc chạy hai hàm app gọi tạm dùng cách cũ, lệch thì ở lại cách cũ.
+- v13.81: (1) `v13_81_vai_tro_du_an.sql` — 3 hàm, không đổi dữ liệu. (2) `v13_81_1_kiem_tra.sql` — chỉ đọc, liệt kê dữ liệu mồ côi.
+  (3) `v13_81_2_don_dep.sql` — tự sao lưu vào schema `artius_backup` rồi dọn; lệch số liệu là tự huỷ. File (2)(3) chạy một lần, không cần khi dựng database mới.
 - v13.80: **chạy lại** `v13_78_lich_su_ke_hoach.sql` (đã sửa: Trưởng phòng cũng đọc được lịch sử). Chưa chạy bản v13.78 thì chỉ cần chạy một lần.
 - v13.78: `v13_78_lich_su_ke_hoach.sql` — bảng lịch sử sửa kế hoạch `artius_plan_rev`; hai hàm ghi kế hoạch/chốt bản chuyển về file này. Cổng: bản hàm đang chạy phải đúng bản v12.19; xong in "ĐÃ XONG" và số dòng `artius_plan` phải không đổi. Lỗi ghi lịch sử không chặn việc lưu kế hoạch.
 - v13.76: `v13_76_giai_doan_mo.sql` — giai đoạn mở chỉ theo công tắc. Cổng: còn dự án chưa có công tắc thì dừng, không thay gì.
@@ -34,9 +36,10 @@ Supabase → SQL Editor → New query → dán toàn bộ một file → Run. Xo
 | 10 | `v13_71_tong_hop_bang_phang.sql` | **Hàm tổng hợp giờ** (`artius_usage`, `artius_phase_detail`) đọc `artius_hours` |
 | 11 | `v13_76_giai_doan_mo.sql` | Giờ rơi vào giai đoạn đang đóng (`artius_unbudgeted_hours`) — trigger chặn ghi dùng |
 | 12 | `v13_78_lich_su_ke_hoach.sql` | **Hàm ghi kế hoạch và chốt bản** (`artius_plan_set`, `artius_plan_snapshot_add`) + bảng lịch sử `artius_plan_rev` |
+| 13 | `v13_81_vai_tro_du_an.sql` | Đếm / đổi mã / dọn dữ liệu kế hoạch theo vai trò, dự án (`artius_plan_refs`, `artius_plan_recode_role`, `artius_plan_purge_project`) |
 
 `schema.sql` **không tự đủ**: chỉ chạy mình nó thì chưa có trigger chặn ghi và chưa có hàm tổng hợp.
-Phải chạy đủ tới file 12 (bỏ qua file 8 nếu chưa cần nhắc nộp).
+Phải chạy đủ tới file 13 (bỏ qua file 8 nếu chưa cần nhắc nộp).
 
 ## Hàm nào ở file nào
 
@@ -47,6 +50,7 @@ Phải chạy đủ tới file 12 (bỏ qua file 8 nếu chưa cần nhắc nộ
 | `artius_usage()`, `artius_phase_detail()` (+ bản `_flat`, bản cũ `_json`) | `v13_71_tong_hop_bang_phang.sql` |
 | `artius_plan_set()`, `artius_plan_snapshot_add()`, `artius_plan_rev_log()`, `artius_plan_rev_snap()`, `artius_plan_trim()`, `artius_plan_norm()` | `v13_78_lich_su_ke_hoach.sql` |
 | `artius_planning_set()` | `v12_19_bod_ke_hoach.sql` |
+| `artius_plan_refs()`, `artius_plan_recode_role()`, `artius_plan_purge_project()`, `artius_jsonb_rename_key()`, `artius_weeks_sum()` | `v13_81_vai_tro_du_an.sql` |
 | `artius_role_on()`, `artius_flatten_ts()`, `artius_emp_cfg()`, `artius_ts_flatten_trg()`, `artius_config_roles_trg()`, `artius_hours_rebuild()` | `v13_69_bang_gio.sql` |
 
 Sửa một hàm thì sửa **ở file đó**, không chép sang file khác. `npm run datamap` báo lỗi K9 nếu một hàm lại xuất hiện ở hai file.

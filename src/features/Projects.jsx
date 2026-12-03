@@ -11,6 +11,7 @@ import { DEFAULT_PHASE, NO_PROJECT, PHASES, budgetTotal, cleanBudgets, empHasPro
 import { ConfirmDialog, Panel, btnGhost, btnPrimary, iconBtn, inputCls } from "../core/ui.jsx";
 import { moveInList, sortByProjOrder, useProjOrder, useRowDrag } from "../shared/rowDrag.jsx";
 import { SupportDialog, supHours } from "../shared/support.jsx";
+import { REFS_SQL_HINT, errMsg, isMissingFn, planRefs, purgeProjectPlan } from "./planning/planStore.js";   // v13.81
 
 /* ============================ DỰ ÁN ============================ */
 export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = false }) {
@@ -203,6 +204,16 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
     try { h = await serverHours({ project: id }); }
     catch (e) { flash(`Chưa kiểm tra được giờ đã chấm — ${e.message}. Thử lại sau.`, "err"); return; }
     finally { setChecking(null); }
+    /* v13.81 — chưa có giờ nhưng còn số người trong lưới kế hoạch → không xoá (xoá là để lại kế hoạch mồ côi) */
+    if (!(h > 0)) {
+      let refs;
+      try { refs = await planRefs("project", id); }
+      catch (e) { flash(isMissingFn(e) ? `Chưa xoá được dự án — ${REFS_SQL_HINT}` : `Chưa kiểm tra được kế hoạch — ${errMsg(e)}`, "err"); return; }
+      if (refs.plan > 0) {
+        flash(`Không xoá được ${p.name}: còn ${String(+Number(refs.weeks).toFixed(2)).replace(".", ",")} tuần-người trong kế hoạch (năm ${(refs.years || []).join(", ")}). Gỡ ở Kế hoạch › Nhập liệu trước, hoặc Đóng dự án thay vì xoá.`, "err");
+        return;
+      }
+    }
     setPendingDel({ p, h });
   };
   const confirmDel = async () => {
@@ -213,8 +224,19 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
       flash(`Đã đóng dự án ${d.p.name}. Giờ đã chấm giữ nguyên, mở lại được bất cứ lúc nào.`);
       return;
     }
-    await saveCfg({ ...cfg, projects: cfg.projects.filter((x) => x.id !== d.p.id) });
-    flash("Đã xoá dự án.");
+    /* v13.81 — dọn phần kế hoạch còn sót (dòng 0, bản chốt, lịch sử) rồi mới xoá khỏi thiết lập, kèm mã dự án ở
+       nhân sự được giao, hỗ trợ dự án, danh sách ẩn ở Kế hoạch — để không còn "(dự án đã xoá)" ở đâu nữa. */
+    try { await purgeProjectPlan(d.p.id); }
+    catch (e) { flash(isMissingFn(e) ? `Chưa xoá được dự án — ${REFS_SQL_HINT}` : `Chưa xoá được dự án — ${errMsg(e)}`, "err"); return; }
+    const pid = d.p.id;
+    const ok = await saveCfg({
+      ...cfg,
+      projects: cfg.projects.filter((x) => x.id !== pid),
+      employees: cfg.employees.map((e) => (Array.isArray(e.projects) && e.projects.includes(pid) ? { ...e, projects: e.projects.filter((x) => x !== pid) } : e)),
+      ...(Array.isArray(cfg.support) ? { support: cfg.support.filter((x) => x.pid !== pid) } : {}),
+      ...(Array.isArray(cfg.planning?.hidden) ? { planning: { ...cfg.planning, hidden: cfg.planning.hidden.filter((x) => x !== pid) } } : {}),
+    });
+    if (ok !== false) flash("Đã xoá dự án.");
   };
 
   const StatusBtn = ({ p, full }) => (

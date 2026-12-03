@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { CalendarRange, Camera, Download, Loader2, Merge, Redo2, RotateCcw, Save, Search, Undo2, X } from "lucide-react";
 import { addDays, fmt, mondayOf, parseD } from "../../core/date.jsx";
 import { dbTs, dbTsSent, ensureMonths, useDataTick, weekDone } from "../../core/db.jsx";
-import { ROLES, isResigned } from "../../core/domain.jsx";
+import { ROLES, isResigned, roleParentMap } from "../../core/domain.jsx";
 import { CTRL, Panel, btnGhost, btnPrimary } from "../../core/ui.jsx";
 import { allocLimits } from "../../shared/alloc.jsx";
 import { PER_YEAR, PLAN_YEARS, diffCells, foldMerged, joinYears, normalizeYear, planLimits, prunePlan, realWeeksOfYears, slotIndexOf, splitYears, weeksOfYears } from "./planCalc.js";
@@ -133,11 +133,7 @@ export default function ResourcePlan({ cfg, saveCfg, flash, readOnly: ro = false
      Chỉ có tác dụng trong mục Kế hoạch: quân số, nhu cầu, giờ thực tế của vai trò con đều tính vào vai trò cha.
      Vai trò của nhân sự ở tab Nhân sự không đổi. */
   const allRoles = useMemo(() => ROLES.map((r) => ({ ...r })), [cfg.roles, tick]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const merge = useMemo(() => {
-    const m = cfg.planning?.merge || {}, ids = new Set(allRoles.map((r) => r.id)), out = {};
-    for (const [k, v] of Object.entries(m)) if (ids.has(k) && ids.has(v) && k !== v && !m[v]) out[k] = v;   // chỉ một tầng, bỏ vai trò đã xoá
-    return out;
-  }, [cfg.planning?.merge, allRoles]);
+  const merge = useMemo(() => roleParentMap(cfg, allRoles), [cfg.planning?.merge, allRoles]);   // eslint-disable-line react-hooks/exhaustive-deps -- v13.81: luật chung core/domain.jsx
   const prole = useCallback((rid) => merge[rid] || rid, [merge]);
   const roles = useMemo(() => allRoles.filter((r) => !merge[r.id]), [allRoles, merge]);
   const mergedOf = useMemo(() => {

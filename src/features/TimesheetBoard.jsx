@@ -8,7 +8,7 @@ import { sendNudge, fetchNudgeLog, fetchNudgeLogRange } from "../push.js";
 import { DEFAULT_HOURS, DOW, addDays, dLabel, effortHoursFor, fmt, lastOfMonth, makeHolidayIndex, mondayOf, mondaysDue, mondaysOfMonth, pad, parseD, prevYm, weekDays, ymLabel, ymOf, ymsBetween } from "../core/date.jsx";
 import { stdDay, stdHours } from "../core/stdHours.js";
 import { LAST_STORAGE_ERROR, bumpData, commitTs, daySent, dbTs, dbTsSent, ensureMonths, loadXlsx, refreshTs, slot, useDataTick, weekDone } from "../core/db.jsx";
-import { DEFAULT_PHASE, DEPTS, LEAVE_TASKS, NO_PROJECT, NUDGE_GAP_MIN, OT_TASKS, ResignedBadge, empNameTag, fmtH, offOnDay, isIdleTask, isLeaveTask, isOtId, isResigned, norm, PAST_OPEN_FOREVER, pastCut, pastOpenEver, pastOpenUntil, pastWeeks, phaseLabel, roleTitle, supportKind, taskText } from "../core/domain.jsx";
+import { roleParentMap, DEFAULT_PHASE, DEPTS, LEAVE_TASKS, NO_PROJECT, NUDGE_GAP_MIN, OT_TASKS, ResignedBadge, empNameTag, fmtH, offOnDay, isIdleTask, isLeaveTask, isOtId, isResigned, norm, PAST_OPEN_FOREVER, pastCut, pastOpenEver, pastOpenUntil, pastWeeks, phaseLabel, roleTitle, supportKind, taskText } from "../core/domain.jsx";
 import { isLight } from "../core/theme.jsx";
 import { CTRL, FilterButton, PeriodField, Kpi, Panel, btnDanger, btnGhost, btnPrimary, iconBtn, inputCls, selectCls } from "../core/ui.jsx";
 import { ALLOC_ST, allocLimits, allocState } from "../shared/alloc.jsx";
@@ -269,11 +269,7 @@ export function TimesheetBoard({ cfg, flash, onDirtyChange, readOnly = false, on
   const [sortLoad, setSortLoad] = useState("none");   // v13.23: none | desc (tải nhiều → ít) | asc (ít → nhiều)
   useEffect(() => { setFRole("all"); }, [fDept]);
   /* v13.13 — lọc theo TEAM: dùng bảng Gộp vai trò của Kế hoạch (vd TL-2D → 2D) để teamleader đi cùng team của mình */
-  const teamMerge = useMemo(() => {
-    const m = cfg.planning?.merge || {}, ids = new Set((cfg.roles || []).map((r) => r.id)), out = {};
-    for (const [k, v] of Object.entries(m)) if (ids.has(k) && ids.has(v) && k !== v && !m[v]) out[k] = v;   // một tầng, như lưới Kế hoạch
-    return out;
-  }, [cfg.planning?.merge, cfg.roles]);
+  const teamMerge = useMemo(() => roleParentMap(cfg), [cfg.planning?.merge, cfg.roles]);   // eslint-disable-line react-hooks/exhaustive-deps -- v13.81: luật chung core/domain.jsx
   const teamOf = (rid) => teamMerge[rid] || rid;
   const roleOpts = useMemo(() => {
     const present = new Set((cfg.employees || []).filter((e) => !isResigned(e) && e.role && (fDept === "all" || (e.dept || "") === fDept)).map((e) => e.role));

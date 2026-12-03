@@ -333,3 +333,30 @@ export const leaveInfoOfTask = (taskId) => leaveInfo(leaveTypeOfTask(taskId));
 /* Ghi chú của một dòng — mở bằng nút "…" thay vì chiếm hẳn một cột trong bảng */
 export const NUDGE_GAP_MIN = 30;   // v7.7: khoảng cách tối thiểu giữa hai lần bấm chuông nhắc cho cùng một người (phút)
 
+
+/* v13.81 — LUẬT GỘP VAI TRÒ CON → CHA, một chỗ cho mọi màn hình (Kế hoạch, Bảng công lọc theo team, Tác vụ, và về sau
+   định mức %, cấp bậc, báo cáo). Thiết lập chung planning.merge = { con: cha }, vd TL-2D → 2D.
+   Chỉ một tầng: con và cha phải còn tồn tại, khác nhau, và cha không tự gộp vào vai trò khác. Sai luật thì bỏ qua dòng đó. */
+export const roleParentMap = (cfg, roles = cfg?.roles) => {
+  const m = cfg?.planning?.merge || {}, ids = new Set((roles || []).map((r) => r.id)), out = {};
+  for (const [k, v] of Object.entries(m)) if (ids.has(k) && ids.has(v) && k !== v && !m[v]) out[k] = v;
+  return out;
+};
+export const parentRole = (map, rid) => (rid && map[rid]) || rid;
+
+/* v13.81 — đổi / xoá mã vai trò trong các khoá thiết lập của Kế hoạch (gộp vai trò, khối tổng) */
+export const planningRecodeRole = (planning, old, id) => {
+  if (!planning) return planning;
+  const p = { ...planning };
+  if (p.merge) p.merge = Object.fromEntries(Object.entries(p.merge).flatMap(([k, v]) => {
+    const k2 = k === old ? id : k, v2 = v === old ? id : v;
+    return id == null && (k === old || v === old) ? [] : [[k2, v2]];
+  }));
+  if (p.totals) {
+    const t = { ...p.totals };
+    for (const f of ["hidden", "added", "order"]) if (Array.isArray(t[f]))
+      t[f] = id == null ? t[f].filter((x) => x !== old) : t[f].map((x) => (x === old ? id : x));
+    p.totals = t;
+  }
+  return p;
+};

@@ -84,3 +84,12 @@ export const loadRevs = async (years) => {
     if (!data || data.length < 1000) return out;
   }
 };
+
+/* v13.81 — mã vai trò / dự án nhất quán với dữ liệu kế hoạch (supabase/v13_81_vai_tro_du_an.sql).
+   Chưa chạy SQL → lỗi "không có hàm" → báo rõ cho Admin, KHÔNG đổi / xoá gì (tránh để lại dữ liệu mồ côi). */
+export const REFS_SQL_HINT = "Admin cần chạy file supabase/v13_81_vai_tro_du_an.sql trên Supabase trước.";
+export const isMissingFn = (e) => /function .* does not exist|Could not find the function|PGRST202/i.test(errMsg(e) + " " + (e?.code || ""));
+const ok = ({ data, error }) => { if (error) throw error; return data || {}; };
+export const planRefs = async (kind, id) => ok(await supabase.rpc("artius_plan_refs", { p_kind: kind, p_id: id }));
+export const recodeRolePlan = async (oldId, newId) => ok(await supabase.rpc("artius_plan_recode_role", { p_old: oldId, p_new: newId }));
+export const purgeProjectPlan = async (pid) => ok(await supabase.rpc("artius_plan_purge_project", { p_pid: pid }));

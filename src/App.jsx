@@ -1,6 +1,16 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.80
+   ARTIUS — Quản lý giờ công theo dự án · v13.81
+   Mới ở v13.81 — Chuẩn hoá vai trò / dự án + dọn dữ liệu cũ (bước 4/10).
+     · Đổi mã vai trò (Nhân sự › Tác vụ › Phòng ban & vai trò): có hộp xác nhận ghi rõ số dữ liệu đổi theo; lưới kế hoạch, bản chốt,
+       lịch sử kế hoạch đổi theo qua hàm SQL artius_plan_recode_role; thiết lập đổi cả gộp vai trò + khối tổng (planningRecodeRole).
+       Lưu thiết lập lỗi → tự đổi ngược dữ liệu kế hoạch. Mã mới đã có dữ liệu kế hoạch cũ → từ chối.
+     · Không cho xoá vai trò / dự án còn số người trong kế hoạch (artius_plan_refs) — báo còn bao nhiêu tuần-người, năm nào.
+       Xoá dự án: dọn luôn phần kế hoạch còn sót (artius_plan_purge_project) + mã dự án ở nhân sự được giao, hỗ trợ, ẩn ở Kế hoạch.
+     · Luật gộp vai trò con → cha dùng chung một hàm core/domain.jsx roleParentMap (Kế hoạch, Bảng công, Tác vụ; về sau định mức, cấp bậc).
+     · SQL: v13_81_vai_tro_du_an.sql (3 hàm, không đổi dữ liệu) · v13_81_1_kiem_tra.sql (chỉ đọc) · v13_81_2_don_dep.sql (tự sao lưu vào
+       schema artius_backup, xoá kế hoạch/bản chốt/lịch sử của dự án đã xoá, project.budget, otLegacy, otRates, dấu tuần rỗng; kiểm số trước/sau).
+     · Chưa chạy v13_81_vai_tro_du_an.sql: đổi mã / xoá vai trò và xoá dự án bị chặn kèm lời nhắc; phần khác chạy như cũ.
    Mới ở v13.80 — Kế hoạch › Lịch sử (bước 3/10). Đọc bảng artius_plan_rev (v13.78).
      · Nhập liệu: số cam (n) cạnh tên dự án = số lần kế hoạch bị sửa (không tính chốt bản); bấm → Lịch sử của dự án đó.
      · Tab mới "Lịch sử": Các lần đổi (ai, lúc nào, vai trò nào dời / thêm / bớt bao nhiêu tuần-người) · So sánh hai bản bất kỳ
