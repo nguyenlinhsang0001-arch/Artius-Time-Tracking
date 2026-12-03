@@ -2,11 +2,13 @@
 /* ============================================================
    ARTIUS — Quản lý giờ công theo dự án · v13.83
    Mới ở v13.83 — Định mức % theo vai trò, RIÊNG TỪNG GIAI ĐOẠN + cảnh báo vượt (bước 6/10). Database không đổi.
-     · Dự án › nút % (QuotaDialog): bảng vai trò × giai đoạn. project.quota = { P2: { vai trò cha: % } } = trong giai đoạn đó mỗi người
-       giữ vai trò chiếm tối đa bao nhiêu % TỔNG GIỜ GIAI ĐOẠN (có OT). "Lấy gợi ý từ kế hoạch" điền cột giai đoạn đang mở, ô trống.
+     · Dự án › nút % (QuotaDialog): bảng vai trò × giai đoạn. project.quota = { P2: { vai trò cha: % } } = trong giai đoạn đó CẢ NHÓM
+       vai trò chiếm tối đa bao nhiêu % TỔNG GIỜ GIAI ĐOẠN (có OT). Cột có số phải cộng đúng 100% (chặn lưu). "Lấy gợi ý từ kế hoạch"
+       ghi đè cột giai đoạn đang mở, cộng đúng 100%.
      · core/quota.js shareCheck — MỘT chỗ tính (Dashboard + báo cáo PDF v13.86). Vai trò hiện tại, gộp về cha. Không ngưỡng; so theo % làm tròn.
-       Dạng cũ { vai trò: % } (bản đầu) vẫn đọc được — áp cho mọi giai đoạn.
-     · Dashboard › Tiến độ dự án › khung chi tiết giai đoạn › Nhân sự (chỉ Admin / BOD): vượt → % tô đỏ + "!"; rê chuột vào % thấy định mức.
+       Dạng cũ { vai trò: % } (bản đầu, theo người) không cảnh báo; QuotaDialog nạp vào cột đang mở để chỉnh lại.
+     · Dashboard › Tiến độ dự án › khung chi tiết giai đoạn › Nhân sự (chỉ Admin / BOD): nhóm vượt → % mọi người trong nhóm tô đỏ + "!";
+       rê chuột vào % thấy định mức nhóm, phần của cả nhóm và của người đó.
        (Sang chốt 03/12: bỏ bảng "Vượt định mức" theo tuần; định mức theo giai đoạn thay vì cả dự án.)
    Mới ở v13.82 — Cấp bậc năng lực PM1/PM2/3D1… (bước 5/10). Nền cho đơn giá theo cấp (v13.85).
      · Danh sách cấp đặt ở VAI TRÒ CHA (cfg.roles[].levels); vai trò con dùng chung. Màn "Cấp bậc năng lực & chi phí nhân công"

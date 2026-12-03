@@ -1,22 +1,19 @@
 /* ARTIUS TIME v13.83 — Đặt ĐỊNH MỨC % theo vai trò, RIÊNG TỪNG GIAI ĐOẠN (Dự án › nút % trên dòng dự án).
-   Bảng: dòng = vai trò chính, cột = giai đoạn. Ô = mỗi người giữ vai trò đó chiếm tối đa bao nhiêu % tổng giờ của GIAI ĐOẠN.
-   Ô trống = không xét. Nút "Lấy gợi ý từ kế hoạch": lưới Kế hoạch không chia giai đoạn → chỉ điền cột các giai đoạn ĐANG MỞ
-   (dự án chưa mở giai đoạn nào thì điền cột đầu tiên có giờ dự kiến), chỉ ô đang trống. Luật tính: core/quota.js. */
+   Bảng: dòng = vai trò chính, cột = giai đoạn. Ô = CẢ NHÓM vai trò đó chiếm tối đa bao nhiêu % tổng giờ của GIAI ĐOẠN.
+   Cột nào có số thì phải CỘNG ĐÚNG 100% (chặn lưu nếu khác); cột trống = giai đoạn đó không xét.
+   "Lấy gợi ý từ kế hoạch": lưới Kế hoạch không chia giai đoạn → GHI ĐÈ cột các giai đoạn ĐANG MỞ (chưa mở giai đoạn nào thì
+   cột đầu tiên có giờ dự kiến), phần tuần-người mỗi vai trò, cộng đúng 100%. Luật tính: core/quota.js. */
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, Sparkles, X } from "lucide-react";
 import { PHASES, phaseColor, projBudgets, projPhaseIsOpen, roleParentMap } from "../core/domain.jsx";
 import { btnGhost, btnPrimary, iconBtn } from "../core/ui.jsx";
-import { cleanQuota, projectQuota, suggestQuota } from "../core/quota.js";
+import { cleanQuota, legacyQuota, projectQuota, quotaSum, suggestQuota } from "../core/quota.js";
 
 export function QuotaDialog({ cfg, project, onSave, onClose, flash }) {
   const pm = roleParentMap(cfg);
   const parents = (cfg.roles || []).filter((r) => !pm[r.id]);
   const phases = PHASES.filter((ph) => ph.active !== false);
-  const [q, setQ] = useState(() => Object.fromEntries(phases.map((ph) => [ph.id,
-    Object.fromEntries(Object.entries(projectQuota(project, ph.id)).map(([k, v]) => [k, String(v)]))])));
-  const [busy, setBusy] = useState(false);
-  const setCell = (ph, rid, v) => setQ((cur) => ({ ...cur, [ph]: { ...(cur[ph] || {}), [rid]: v.replace(/[^\d.,]/g, "") } }));
   const bud = projBudgets(project);
   const targets = (() => {
     const open = phases.filter((ph) => projPhaseIsOpen(project, ph.id)).map((ph) => ph.id);
@@ -24,7 +21,13 @@ export function QuotaDialog({ cfg, project, onSave, onClose, flash }) {
     const b = phases.find((ph) => bud[ph.id] > 0);
     return [b?.id || phases[0]?.id].filter(Boolean);
   })();
-  const sum = (ph) => Object.values(q[ph] || {}).reduce((a, v) => a + (Number(String(v).replace(",", ".")) || 0), 0);
+  const legacy = legacyQuota(project);   // định mức kiểu cũ (theo người, cả dự án) → nạp vào cột đang mở để chỉnh lại
+  const [q, setQ] = useState(() => Object.fromEntries(phases.map((ph) => [ph.id,
+    Object.fromEntries(Object.entries(legacy ? (targets.includes(ph.id) ? legacy : {}) : projectQuota(project, ph.id)).map(([k, v]) => [k, String(v)]))])));
+  const [busy, setBusy] = useState(false);
+  const setCell = (ph, rid, v) => setQ((cur) => ({ ...cur, [ph]: { ...(cur[ph] || {}), [rid]: v.replace(/[^\d.,]/g, "") } }));
+  const sum = (ph) => quotaSum(q[ph]);
+  const used = (ph) => Object.values(q[ph] || {}).some((v) => String(v).trim());
 
   const suggest = async () => {
     setBusy(true);
@@ -36,18 +39,10 @@ export function QuotaDialog({ cfg, project, onSave, onClose, flash }) {
         const g = normalizeYear(await loadPlan(yr), yr)?.[project.id] || {};
         for (const [rid, w] of Object.entries(g)) { const p = pm[rid] || rid; merged[p] = [...(merged[p] || []), ...(w || [])]; }
       }
-      const s = suggestQuota(merged);   // phần giờ một người mỗi vai trò
+      const s = suggestQuota(merged);   // phần của mỗi nhóm vai trò, cộng đúng 100%
       if (!Object.keys(s).length) { flash("Dự án chưa có số người trong lưới Kế hoạch năm nay / năm sau — chưa có gì để gợi ý.", "err"); return; }
-      setQ((cur) => {
-        const next = { ...cur };
-        for (const ph of targets) {
-          const col = { ...(next[ph] || {}) };
-          for (const [rid, v] of Object.entries(s)) if (!String(col[rid] || "").trim()) col[rid] = String(v);
-          next[ph] = col;
-        }
-        return next;
-      });
-      flash(`Đã điền gợi ý vào cột ${targets.join(", ")} (giai đoạn đang mở) — ô đã có số giữ nguyên.`);
+      setQ((cur) => ({ ...cur, ...Object.fromEntries(targets.map((ph) => [ph, Object.fromEntries(Object.entries(s).map(([k, v]) => [k, String(v)]))])) }));
+      flash(`Đã điền gợi ý vào cột ${targets.join(", ")} (giai đoạn đang mở), cộng đúng 100% — chỉnh lại nếu cần rồi bấm Lưu.`);
     } catch (e) { flash(`Chưa đọc được kế hoạch — ${e?.message || e}`, "err"); }
     finally { setBusy(false); }
   };
@@ -56,6 +51,8 @@ export function QuotaDialog({ cfg, project, onSave, onClose, flash }) {
       const n = Number(String(v).replace(",", "."));
       if (String(v).trim() && !(n > 0 && n <= 100)) { flash(`Định mức ${rid} ở ${ph.id} phải từ 1 đến 100 %.`, "err"); return; }
     }
+    const bad = phases.filter((ph) => used(ph.id) && Math.abs(sum(ph.id) - 100) > 0.001);
+    if (bad.length) { flash(`Mỗi giai đoạn phải cộng đúng 100%: ${bad.map((ph) => `${ph.id} đang ${+sum(ph.id).toFixed(1)}%`).join(", ")}.`, "err"); return; }
     await onSave(cleanQuota(q));
   };
 
@@ -70,8 +67,11 @@ export function QuotaDialog({ cfg, project, onSave, onClose, flash }) {
           <button onClick={onClose} className={iconBtn} aria-label="Đóng"><X size={15} /></button>
         </div>
         <div className="overflow-auto px-4 py-3">
-          <p className="mb-3 text-[12.5px] text-slate-400">Mỗi ô: trong giai đoạn đó, mỗi người giữ vai trò được chiếm tối đa bao nhiêu % tổng giờ của giai đoạn
-            (giờ đã gửi, có cả OT). Vượt thì ở Dashboard › Tiến độ dự án, số % của người đó tô đỏ kèm "!" (chỉ Admin / BOD thấy) — không chặn chấm công. Ô trống = không xét.</p>
+          <p className="mb-3 text-[12.5px] text-slate-400">Mỗi ô: trong giai đoạn đó, CẢ NHÓM vai trò được chiếm tối đa bao nhiêu % tổng giờ của giai đoạn (giờ đã gửi, có cả OT).
+            Mỗi giai đoạn có số thì cộng đúng 100%; cột để trống = giai đoạn đó không xét. Nhóm vượt định mức thì ở Dashboard › Tiến độ dự án, số % của người
+            trong nhóm tô đỏ kèm "!" (chỉ Admin / BOD thấy) — không chặn chấm công.</p>
+          {legacy && <div className="mb-3 rounded-md border border-amber-900 bg-amber-950/40 px-3 py-2 text-[12px] text-amber-200">Đây là định mức kiểu cũ (tính theo mỗi người, cả dự án) — đã nạp vào cột {targets.join(", ")}.
+            Chỉnh lại cho cộng đúng 100% (hoặc bấm "Lấy gợi ý từ kế hoạch") rồi Lưu. Chưa lưu lại thì dự án này chưa có cảnh báo.</div>}
           <button onClick={suggest} disabled={busy} className={`mb-3 ${btnGhost}`}>
             {busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Lấy gợi ý từ kế hoạch
             <span className="text-[11px] text-slate-500">→ cột {targets.join(", ")}</span>
@@ -110,9 +110,18 @@ export function QuotaDialog({ cfg, project, onSave, onClose, flash }) {
                 );
               })}
             </tbody>
+            <tfoot>
+              <tr className="border-t border-slate-700">
+                <td className="py-2 pr-2 text-[12px] text-slate-400">Tổng</td>
+                {phases.map((ph) => {
+                  const t = sum(ph.id), u = used(ph.id), ok = Math.abs(t - 100) < 0.001;
+                  return <td key={ph.id} className={`px-1 py-2 text-center font-mono text-[13px] ${!u ? "text-slate-600" : ok ? "text-emerald-300" : "text-rose-300"}`}>
+                    {u ? `${+t.toFixed(1)}%${ok ? " ✓" : ""}` : "—"}</td>;
+                })}
+              </tr>
+            </tfoot>
           </table>
-          <div className="mt-2 text-[11.5px] text-slate-500">Mỗi cột: định mức × số người của từng vai trò cộng lại nên khoảng 100%. Tổng các ô (chưa nhân số người):
-            {" "}{phases.map((ph) => `${ph.id} ${sum(ph.id)}%`).join(" · ")}</div>
+          <div className="mt-2 text-[11.5px] text-slate-500">Cột có số phải cộng đúng 100%.</div>
         </div>
         <div className="flex justify-end gap-2 border-t border-slate-800 px-4 py-3">
           <button onClick={onClose} className={btnGhost}>Huỷ</button>

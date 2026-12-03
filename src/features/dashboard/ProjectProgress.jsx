@@ -11,7 +11,7 @@ import { isLight } from "../../core/theme.jsx";
 import { CTRL, inputCls } from "../../core/ui.jsx";
 import { moveInList, sortByProjOrder, useProjOrder, useRowDrag } from "../../shared/rowDrag.jsx";
 import { ProjectWeekChart } from "./ProjectWeekChart.jsx";
-import { shareCheck } from "../../core/quota.js";
+import { roleHoursOf, shareCheck } from "../../core/quota.js";
 import { FC_CLS, OT_MAX, REWORK_RE, buildPhaseInfo, ddmm, otLevel, pct100, pgColor, pgLevel, phaseDetailFromMemory, phaseForecast } from "./calc.jsx";
 
 export const ProgressLegend = () => (
@@ -24,7 +24,7 @@ export const ProgressLegend = () => (
 
 export const DT_MAX_WEEKS = 16;   // biểu đồ theo tuần: tối đa 16 tuần gần nhất của giai đoạn
 /* Danh sách tên — giờ — % kèm thanh nhỏ (nhân sự / tác vụ) */
-/* v13.83 — flagOf(x) (chỉ Admin / BOD): định mức % RIÊNG GIAI ĐOẠN của người (core/quota.js shareCheck).
+/* v13.83 — flagOf(x) (chỉ Admin / BOD): định mức % RIÊNG GIAI ĐOẠN của NHÓM vai trò người đó (core/quota.js shareCheck).
    Vượt → số % tô đỏ + "!"; rê chuột vào % thấy định mức. Không vượt → % như cũ (rê chuột vẫn thấy định mức). */
 export const KvList = ({ items, total, n, withRole, onTip, flagOf }) => {
   const top = items[0]?.h || 1;
@@ -37,7 +37,7 @@ export const KvList = ({ items, total, n, withRole, onTip, flagOf }) => {
           <span className="text-right font-mono text-slate-100">{fmtH(x.h)}</span>
           {(() => {
             const f = flagOf?.(x);
-            const tip = f ? `Định mức ${f.role} ở ${f.phase}: ${f.quota}% giờ giai đoạn · ${x.name}: ${Math.round(f.share)}% (${fmtH(f.hours)} / ${fmtH(f.total)} h)${f.over ? ` — vượt ${Math.round(f.share) - f.quota} điểm` : ""}` : undefined;
+            const tip = f ? `Định mức nhóm ${f.role} ở ${f.phase}: ${f.quota}% giờ giai đoạn · cả nhóm ${f.role}: ${Math.round(f.share)}% (${fmtH(f.groupHours)} / ${fmtH(f.total)} h)${f.over ? ` — vượt ${Math.round(f.share) - f.quota} điểm` : ""} · ${x.name}: ${Math.round((x.h / total) * 100)}%` : undefined;
             return f?.over
               ? <span className="text-right font-mono text-[11px] font-semibold text-rose-400" title={tip} onMouseMove={(e) => e.stopPropagation()}>{Math.round((x.h / total) * 100)}%!</span>
               : <span className={`text-right font-mono text-[11px] text-slate-500 ${f ? "underline decoration-dotted decoration-slate-600 underline-offset-2" : ""}`} title={tip} onMouseMove={f ? (e) => e.stopPropagation() : undefined}>{Math.round((x.h / total) * 100)}%</span>;
@@ -435,8 +435,9 @@ export function ProjectProgress({ cfg, weekPeople, dataTick, saveCfg, flash, /* 
       const info = buildPhaseInfo(detail.get(sel), selCell, ctx);
       /* v13.79: giờ theo tuần của CẢ dự án (cộng mọi giai đoạn) cho biểu đồ có đường kế hoạch */
       const projWeeks = {};
-      /* v13.83 — định mức % RIÊNG GIAI ĐOẠN: phần giờ của người trong giai đoạn đang xem (đúng số % hiển thị) — chỉ Admin / BOD */
-      const flagOf = showQuota ? (x) => shareCheck(cfg, r.p, selCell.ph.id, ctx.empById.get(x.id), x.h, info.total) : undefined;
+      /* v13.83 — định mức % RIÊNG GIAI ĐOẠN cho CẢ NHÓM vai trò: cộng % các người cùng vai trò trong giai đoạn đang xem — chỉ Admin / BOD */
+      const roleH = showQuota && info ? roleHoursOf(cfg, info.people, ctx.empById) : null;   // giờ từng NHÓM vai trò trong giai đoạn
+      const flagOf = showQuota ? (x) => shareCheck(cfg, r.p, selCell.ph.id, ctx.empById.get(x.id), roleH, info.total) : undefined;
       for (const ph of phases) for (const [wk, h] of Object.entries(detail.get(`${r.p.id}|${ph.id}`)?.w || {})) {
         const v = Number(h) || 0; if (v <= 0) continue;
         (projWeeks[wk] ||= {})[ph.id] = (projWeeks[wk][ph.id] || 0) + v;
