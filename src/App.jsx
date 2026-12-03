@@ -2,8 +2,12 @@
 /* ============================================================
    ARTIUS — Quản lý giờ công theo dự án · v13.82
    Mới ở v13.82 — Cấp bậc năng lực PM1/PM2/3D1… (bước 5/10). Nền cho đơn giá theo cấp (v13.85).
-     · Danh sách cấp đặt ở VAI TRÒ CHA (cfg.roles[].levels) — Tác vụ › Phòng ban & vai trò › "Cấp bậc năng lực"; vai trò con dùng chung.
-       Không bỏ được cấp đang có người giữ (kể cả lịch sử).
+     · Danh sách cấp đặt ở VAI TRÒ CHA (cfg.roles[].levels); vai trò con dùng chung. Màn "Cấp bậc năng lực & chi phí nhân công"
+       (features/LevelBoard.jsx, Tác vụ › Phòng ban & vai trò): dạng BẢNG mặc định (mỗi cấp một dòng: mô tả cfg.levelInfo, đơn giá giờ
+       đang áp dụng, hiệu lực từ, số người) + dạng CHI TIẾT (thẻ cấp: lịch sử điều chỉnh đơn giá, điều chỉnh mới, người đang giữ).
+       Không bỏ được cấp đang có người giữ (kể cả lịch sử) hoặc đã có đơn giá.
+     · Đơn giá giờ theo cấp: bảng RIÊNG artius_level_rate (features/levelRates.js) — chỉ Admin/BOD đọc, chỉ Admin sửa qua hàm SQL;
+       không để trong thiết lập chung vì mọi tài khoản đọc được thiết lập. Mỗi lần điều chỉnh một dòng → đủ lịch sử (dùng ở v13.85).
      · Nhân sự: employee.level + levelHistory [{ level, from }] (domain: levelHistoryOf, levelOn, withLevelHistory, changeLevel, roleLevels).
        "Chưa có cấp" hợp lệ; mục đầu giữ đúng ngày (không ép "từ trước"). Sửa ở khung nhân sự (trưởng phòng không sửa cấp).
      · File Excel mẫu + nhập một lần (features/levelExcel.js): sheet "Danh sách cấp" + "Cấp nhân sự"; xem tóm tắt + dòng lỗi rồi mới nhập.

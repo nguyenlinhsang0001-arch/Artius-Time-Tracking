@@ -11,10 +11,12 @@
    "db_plan": "artius_plan",
    "db_snap": "artius_plan_snapshot",
    "db_rev": "artius_plan_rev",
+   "db_rate": "artius_level_rate",
    "db_push": "artius_push · push_log",
    "db_meta": "artius_meta · artius_kv",
    "employees": "Nhân sự",
    "roles": "Vai trò",
+   "levelInfo": "Mô tả cấp",
    "depts": "Phòng ban",
    "projects": "Dự án",
    "phases": "Giai đoạn",
@@ -78,6 +80,7 @@
    "db_hours|db_ts|read",
    "db_hours|employees|read",
    "db_push|employees|ref",
+   "db_rate|db_accounts|read",
    "db_snap|d_cmp|calc",
    "db_ts|d_server|calc",
    "depts|db_config|store",
@@ -125,6 +128,7 @@
    "g_rls|db_meta|rule",
    "g_rls|db_plan|rule",
    "g_rls|db_push|rule",
+   "g_rls|db_rate|rule",
    "g_rls|db_rev|rule",
    "g_rls|db_snap|rule",
    "g_rls|db_ts|rule",
@@ -147,10 +151,12 @@
    "hub|db_meta|store",
    "hub|db_plan|store",
    "hub|db_push|store",
+   "hub|db_rate|store",
    "hub|db_rev|store",
    "hub|db_snap|store",
    "hub|db_ts|store",
    "leaveTypes|db_config|store",
+   "levelInfo|db_config|store",
    "otBands|d_ot|calc",
    "otBands|d_server|calc",
    "otBands|db_config|store",
@@ -351,6 +357,8 @@
    "s_settings|support|read",
    "s_settings|thresholds|read",
    "s_settings|thresholds|write",
+   "s_tasks|db_rate|read",
+   "s_tasks|db_rate|write",
    "s_tasks|db_ts|read",
    "s_tasks|depts|read",
    "s_tasks|depts|write",
@@ -358,6 +366,10 @@
    "s_tasks|employees|write",
    "s_tasks|leaveTypes|read",
    "s_tasks|leaveTypes|write",
+   "s_tasks|levelInfo|read",
+   "s_tasks|levelInfo|write",
+   "s_tasks|local_draft|read",
+   "s_tasks|local_draft|write",
    "s_tasks|planning|read",
    "s_tasks|planning|write",
    "s_tasks|roles|read",
@@ -595,6 +607,24 @@
      "update": "chỉ server",
      "delete": "chỉ server"
     }
+   },
+   "artius_level_rate": {
+    "cols": [
+     "changed_at",
+     "changed_by",
+     "changed_by_name",
+     "id",
+     "level",
+     "note",
+     "rate",
+     "valid_from"
+    ],
+    "access": {
+     "select": "Admin · BOD",
+     "insert": "chỉ server",
+     "update": "chỉ server",
+     "delete": "chỉ server"
+    }
    }
   },
   "fns": {
@@ -802,6 +832,16 @@
     "args": "",
     "definer": true,
     "file": "supabase/v13_82_cap_bac.sql"
+   },
+   "artius_level_rate_set": {
+    "args": "p_level text, p_rate numeric, p_from date, p_note text",
+    "definer": true,
+    "file": "supabase/v13_82_cap_bac.sql"
+   },
+   "artius_level_rate_del": {
+    "args": "p_id bigint",
+    "definer": true,
+    "file": "supabase/v13_82_cap_bac.sql"
    }
   },
   "cfg": [
@@ -813,6 +853,7 @@
    "holidays",
    "hours",
    "leaveTypes",
+   "levelInfo",
    "otBands",
    "otHolRate",
    "otSunRate",

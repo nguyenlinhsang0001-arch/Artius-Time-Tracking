@@ -8,6 +8,10 @@
 --   2. artius_flatten_ts (bung bảng công) ghi thêm cap_bac. Chuyển từ v13_69 sang file này (mỗi hàm một file, K09).
 --   3. Trigger thiết lập: đổi vai trò / lịch sử vai trò / cấp / lịch sử cấp của ai → tính lại vai_tro + cap_bac của người đó.
 --      Chuyển từ v13_69 sang file này.
+--   5. ĐƠN GIÁ GIỜ theo cấp (chi phí nhân công) — bảng RIÊNG artius_level_rate, KHÔNG để trong thiết lập chung
+--      (thiết lập chung mọi tài khoản đều đọc được). Chỉ Admin / BOD đọc (quyết định 5.3); chỉ Admin sửa, qua hàm
+--      artius_level_rate_set / artius_level_rate_del. Mỗi lần điều chỉnh là một dòng mới (cấp, đơn giá, hiệu lực từ ngày)
+--      → giữ đủ lịch sử; giờ công cũ tính theo đơn giá có hiệu lực tại ngày chấm (v13.85).
 --   4. DỰNG LẠI bảng giờ MỘT LẦN (gồm cả thay đổi của v13.81) và SO trước / sau:
 --      số dòng, tổng giờ, tổng giờ theo từng vai trò phải y như trước; tổng giờ bảng phẳng = tổng giờ đếm thẳng từ bảng công.
 --      Lệch là báo lỗi và TỰ HUỶ TOÀN BỘ (không đổi gì).
@@ -124,6 +128,61 @@ drop trigger if exists artius_config_roles on public.artius_config;
 create trigger artius_config_roles
   after insert or update on public.artius_config
   for each row execute function public.artius_config_roles_trg();
+
+-- 5b. Đơn giá giờ theo cấp (đ/giờ) — chỉ Admin / BOD đọc, chỉ Admin ghi qua hàm
+create table if not exists public.artius_level_rate (
+  id               bigserial primary key,
+  level            text          not null,
+  rate             numeric(14,0) not null check (rate >= 0),
+  valid_from       date          not null,
+  note             text,
+  changed_by       uuid,
+  changed_by_name  text,
+  changed_at       timestamptz   not null default now(),
+  unique (level, valid_from)
+);
+create index if not exists artius_level_rate_lv on public.artius_level_rate (level, valid_from);
+alter table public.artius_level_rate enable row level security;
+drop policy if exists artius_level_rate_read on public.artius_level_rate;
+create policy artius_level_rate_read on public.artius_level_rate
+  for select to authenticated using (public.artius_view_all());
+revoke all on public.artius_level_rate from public, anon, authenticated;
+grant select on public.artius_level_rate to authenticated;
+revoke all on sequence public.artius_level_rate_id_seq from public, anon, authenticated;
+
+-- thêm / sửa một mức đơn giá (cùng cấp + cùng ngày hiệu lực thì ghi đè)
+create or replace function public.artius_level_rate_set(p_level text, p_rate numeric, p_from date, p_note text)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare new_id bigint; uname text;
+begin
+  if auth.uid() is null or not public.artius_is_admin() then
+    raise exception 'Chỉ Admin được sửa đơn giá.' using errcode = '42501';
+  end if;
+  if coalesce(trim(p_level), '') = '' or p_rate is null or p_rate < 0 or p_rate > 100000000 or p_from is null then
+    raise exception 'Đơn giá không hợp lệ.' using errcode = '22023';
+  end if;
+  select username into uname from public.artius_accounts where id = auth.uid();
+  insert into public.artius_level_rate (level, rate, valid_from, note, changed_by, changed_by_name)
+  values (upper(trim(p_level)), round(p_rate), p_from, nullif(trim(coalesce(p_note, '')), ''), auth.uid(), uname)
+  on conflict (level, valid_from) do update
+     set rate = excluded.rate, note = excluded.note, changed_by = excluded.changed_by,
+         changed_by_name = excluded.changed_by_name, changed_at = now()
+  returning id into new_id;
+  return new_id;
+end $$;
+
+create or replace function public.artius_level_rate_del(p_id bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null or not public.artius_is_admin() then
+    raise exception 'Chỉ Admin được xoá đơn giá.' using errcode = '42501';
+  end if;
+  delete from public.artius_level_rate where id = p_id;
+end $$;
+revoke all on function public.artius_level_rate_set(text, numeric, date, text) from public, anon;
+revoke all on function public.artius_level_rate_del(bigint)                     from public, anon;
+grant execute on function public.artius_level_rate_set(text, numeric, date, text) to authenticated, service_role;
+grant execute on function public.artius_level_rate_del(bigint)                     to authenticated, service_role;
 
 -- 5. Dựng lại bảng giờ một lần + so trước / sau (lệch → huỷ toàn bộ)
 do $$

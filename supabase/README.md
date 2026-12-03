@@ -12,7 +12,7 @@ là mất khoá chấm công quá hạn.
   (khi đó bấm "Dựng lại bảng giờ" trong app rồi chạy lại).
 - v13.74: **chạy lại** `v13_71_tong_hop_bang_phang.sql` (đã sửa: tăng ca chỉ nhận theo khung `otBands`). Cổng y như trên;
   trong lúc chạy hai hàm app gọi tạm dùng cách cũ, lệch thì ở lại cách cũ.
-- v13.82: `v13_82_cap_bac.sql` — cột `cap_bac` (cấp tại ngày chấm) trong bảng giờ; hàm bung bảng công + trigger thiết lập chuyển về file này; dựng lại bảng giờ một lần và so tổng giờ với bảng công (lệch là tự huỷ).
+- v13.82: `v13_82_cap_bac.sql` — cột `cap_bac` (cấp tại ngày chấm) trong bảng giờ; bảng đơn giá giờ theo cấp `artius_level_rate` (chỉ Admin/BOD đọc, Admin sửa qua hàm); hàm bung bảng công + trigger thiết lập chuyển về file này; dựng lại bảng giờ một lần và so tổng giờ với bảng công (lệch là tự huỷ).
 - v13.81: (1) `v13_81_vai_tro_du_an.sql` — 3 hàm, không đổi dữ liệu. (2) `v13_81_1_kiem_tra.sql` — chỉ đọc, liệt kê dữ liệu mồ côi.
   (3) `v13_81_2_don_dep.sql` — tự sao lưu vào schema `artius_backup` rồi dọn; lệch số liệu là tự huỷ. File (2)(3) chạy một lần, không cần khi dựng database mới.
 - v13.80: **chạy lại** `v13_78_lich_su_ke_hoach.sql` (đã sửa: Trưởng phòng cũng đọc được lịch sử). Chưa chạy bản v13.78 thì chỉ cần chạy một lần.
@@ -54,6 +54,6 @@ Phải chạy đủ tới file 14 (bỏ qua file 8 nếu chưa cần nhắc nộ
 | `artius_planning_set()` | `v12_19_bod_ke_hoach.sql` |
 | `artius_plan_refs()`, `artius_plan_recode_role()`, `artius_plan_purge_project()`, `artius_jsonb_rename_key()`, `artius_weeks_sum()` | `v13_81_vai_tro_du_an.sql` |
 | `artius_role_on()`, `artius_emp_cfg()`, `artius_ts_flatten_trg()`, `artius_hours_rebuild()` | `v13_69_bang_gio.sql` |
-| `artius_flatten_ts()`, `artius_config_roles_trg()`, `artius_level_on()` | `v13_82_cap_bac.sql` |
+| `artius_flatten_ts()`, `artius_config_roles_trg()`, `artius_level_on()`, `artius_level_rate_set()`, `artius_level_rate_del()` | `v13_82_cap_bac.sql` |
 
 Sửa một hàm thì sửa **ở file đó**, không chép sang file khác. `npm run datamap` báo lỗi K9 nếu một hàm lại xuất hiện ở hai file.
