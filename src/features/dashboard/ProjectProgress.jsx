@@ -11,7 +11,8 @@ import { isLight } from "../../core/theme.jsx";
 import { CTRL, inputCls } from "../../core/ui.jsx";
 import { moveInList, sortByProjOrder, useProjOrder, useRowDrag } from "../../shared/rowDrag.jsx";
 import { ProjectWeekChart } from "./ProjectWeekChart.jsx";
-import { roleHoursOf, shareCheck } from "../../core/quota.js";
+import { projectQuota, roleHoursOf, shareCheck } from "../../core/quota.js";
+import { QuotaPeople } from "./QuotaPeople.jsx";
 import { FC_CLS, OT_MAX, REWORK_RE, buildPhaseInfo, ddmm, otLevel, pct100, pgColor, pgLevel, phaseDetailFromMemory, phaseForecast } from "./calc.jsx";
 
 export const ProgressLegend = () => (
@@ -79,7 +80,7 @@ export const WeeklyChart = ({ cell, info }) => {
 };
 
 /* Khung chi tiết khi bấm vào ô giai đoạn (mở ngay dưới dòng dự án) */
-export const PhaseDetail = ({ cell, info, onClose, partial, projWeeks, hoursCfg, flagOf }) => {
+export const PhaseDetail = ({ cell, info, onClose, partial, projWeeks, hoursCfg, flagOf, phaseQuota }) => {
   const [tip, setTip] = useState(null);   // v5.6: { x: người, cx, cy } — thẻ tác vụ khi rê chuột vào tên nhân sự
   const [otOpen, setOtOpen] = useState(false);   // v5.6: bảng tăng ca theo tác vụ — mặc định thu gọn, bấm nút trong khung TĂNG CA để mở
   const hasOtTable = info.otByTask?.length > 0;
@@ -114,31 +115,12 @@ export const PhaseDetail = ({ cell, info, onClose, partial, projWeeks, hoursCfg,
       <div>
         <h4 className="mb-2 text-[11px] uppercase tracking-wider text-slate-500">Nhân sự ({info.people.length})</h4>
         {(() => {
-          /* v13.83 — dự án có định mức % ở giai đoạn này (chỉ Admin / BOD): gom nhân sự theo NHÓM vai trò. Tiêu đề nhóm = phần cả nhóm /
-             định mức (đỏ khi vượt), rê chuột → popup định mức. Người không thuộc nhóm có định mức → "Không có định mức" ở cuối.
+          /* v13.83 — dự án có định mức % ở giai đoạn này (chỉ Admin / BOD): BẢNG SO SÁNH theo nhóm vai trò (QuotaPeople).
              Không có định mức → danh sách như cũ (xếp theo giờ, 10 người đầu). */
           const groups = flagOf ? quotaGroups(info.people, flagOf) : [];
           if (groups.length) {
             const rest = info.people.filter((x) => !groups.some((g) => g.mem.includes(x)));
-            const Head = ({ g, label, sub, cls }) => (
-              <div className={`mb-1 mt-2.5 flex cursor-default items-center justify-between rounded-md border px-2.5 py-1 first:mt-0 ${cls}`}
-                onMouseMove={g ? (e) => setTip({ x: null, cx: e.clientX, cy: e.clientY, q: g }) : undefined} onMouseLeave={g ? () => setTip(null) : undefined}>
-                <span className="font-semibold text-slate-100">{label} <span className="font-normal text-slate-500">{sub}</span></span>
-                {g ? <span className={`font-mono text-[12px] ${g.over ? "text-rose-400" : "text-slate-400"}`}>{Math.round(g.share)}% / định mức {g.quota}%{g.over ? ` · vượt ${Math.round(g.share) - g.quota}` : ""}</span>
-                  : <span className="font-mono text-[12px] text-slate-600">—</span>}
-              </div>
-            );
-            return (
-              <>
-                {groups.map((g) => (
-                  <div key={g.role}>
-                    <Head g={g} label={g.role} sub={`· ${g.mem.length} người · ${fmtH(g.groupHours)} h`} cls={g.over ? "border-rose-500/40 bg-rose-500/[.06]" : "border-slate-800 bg-slate-900/60"} />
-                    <div className="pl-2.5"><KvList items={g.mem} total={info.total} n={99} withRole onTip={setTip} /></div>
-                  </div>
-                ))}
-                {rest.length > 0 && <><Head label="Không có định mức" sub={`· ${rest.length} người`} cls="border-slate-800 bg-slate-900/60" /><div className="pl-2.5"><KvList items={rest} total={info.total} n={99} withRole onTip={setTip} /></div></>}
-              </>
-            );
+            return <QuotaPeople groups={groups} rest={rest} total={info.total} phaseQuota={phaseQuota} onTip={setTip} />;
           }
           return (
             <>
@@ -501,7 +483,7 @@ export function ProjectProgress({ cfg, weekPeople, dataTick, saveCfg, flash, /* 
       out.push(
         <tr key={`${r.p.id}-detail`}>
           <td colSpan={phases.length + 4} className="bg-[#081022] p-0">
-            {info ? <PhaseDetail key={sel} cell={selCell} info={info} partial={partial} projWeeks={projWeeks} hoursCfg={cfg.hours} flagOf={flagOf} onClose={() => setSel(null)} />
+            {info ? <PhaseDetail key={sel} cell={selCell} info={info} partial={partial} projWeeks={projWeeks} hoursCfg={cfg.hours} flagOf={flagOf} phaseQuota={showQuota ? projectQuota(r.p, selCell.ph.id) : null} onClose={() => setSel(null)} />
               : <div className="relative p-4 text-sm text-slate-500">
                   {detailRaw === undefined ? "Đang tải chi tiết…" : "Chưa có giờ công đã gửi vào giai đoạn này."}
                   <button onClick={() => setSel(null)} className="absolute right-4 top-3 h-[30px] rounded-md border border-slate-700 px-2.5 text-xs text-slate-400 hover:text-slate-100">Đóng ✕</button>
