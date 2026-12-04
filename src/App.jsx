@@ -9,7 +9,8 @@
        Dạng cũ { vai trò: % } (bản đầu, theo người) không cảnh báo; QuotaDialog nạp vào cột đang mở để chỉnh lại.
      · Dashboard › Tiến độ dự án › khung chi tiết giai đoạn › Nhân sự (chỉ Admin / BOD): dự án có định mức ở giai đoạn đó thì hiện
        BẢNG SO SÁNH theo nhóm vai trò (features/dashboard/QuotaPeople.jsx): Nhóm · giờ | thanh (thực tế + vạch định mức) | Thực tế |
-       Định mức | Chênh (+ đỏ / − xanh). Bấm dòng nhóm để mở / gập người; nhóm vượt mở sẵn. Có cả nhóm có định mức mà chưa ai chấm
+       Định mức | Chênh (+ đỏ / − xanh). Bấm dòng nhóm để mở / gập người (nhóm vượt mở sẵn): thanh nhóm chia đoạn theo người,
+       mỗi người: ô màu khớp đoạn · giờ · % giai đoạn (thẳng cột Thực tế) · "% của nhóm". Có cả nhóm có định mức mà chưa ai chấm
        (0%). Rê chuột vào dòng nhóm → popup định mức. Người không thuộc nhóm có định mức nằm cuối, mục "Không có định mức".
        (Sang chốt 03/12: bỏ bảng "Vượt định mức" theo tuần; định mức theo giai đoạn thay vì cả dự án.)
    Mới ở v13.82 — Cấp bậc năng lực PM1/PM2/3D1… (bước 5/10). Nền cho đơn giá theo cấp (v13.85).

@@ -8,6 +8,8 @@ import { fmtH } from "../../core/domain.jsx";
    onTip({ x, cx, cy, q }) → popup định mức (q) / popup tác vụ (x). */
 
 const pct = (h, total) => Math.round((h / total) * 100);
+/* sắc độ cho từng người trong nhóm — đoạn trên thanh nhóm và ô màu cạnh tên khớp nhau */
+const SHADES = ["opacity-100", "opacity-60", "opacity-35", "opacity-20"];
 const diffOf = (g) => Math.round(g.share) - g.quota;
 
 /* nhóm đủ: nhóm có người + nhóm có định mức mà chưa ai chấm (0 h); xếp theo giờ nhóm */
@@ -38,7 +40,9 @@ const pTip = (onTip, x) => ({
   onMouseLeave: () => onTip(null),
 });
 
-/* Bảng so sánh: mỗi nhóm một dòng (thanh · thực tế · định mức · chênh); bấm dòng để mở / gập người trong nhóm — nhóm vượt mở sẵn */
+/* Bảng so sánh: mỗi nhóm một dòng (thanh · thực tế · định mức · chênh); bấm dòng để mở / gập người trong nhóm — nhóm vượt mở sẵn.
+   Mở nhóm: thanh nhóm chia đoạn theo người (sắc độ), mỗi người một dòng — ô màu khớp đoạn · giờ · % giai đoạn (thẳng cột Thực tế)
+   · % của nhóm (ai làm nhóm vượt). */
 const TableView = ({ gs, rest, total, onTip, scale }) => {
   const [open, setOpen] = useState(() => new Set(gs.filter((g) => g.over).map((g) => g.role)));
   const toggle = (r) => setOpen((s) => { const n = new Set(s); n.has(r) ? n.delete(r) : n.add(r); return n; });
@@ -59,18 +63,29 @@ const TableView = ({ gs, rest, total, onTip, scale }) => {
                 <span className="font-semibold text-slate-100">{g.role}</span>
                 <span className="whitespace-nowrap text-[11.5px] text-slate-500">{fmtH(g.groupHours)} h</span>
               </span>
-              <Bullet g={g} scale={scale} h="h-1.5" />
+              {isOpen ? (
+                <span className="relative block h-1.5 rounded-full bg-slate-800">
+                  {(() => { let off = 0; return g.mem.map((x, i) => { const w = ((x.h / total) * 100 / scale) * 100, l = off; off += w;
+                    return <span key={i} className={`absolute inset-y-0 ${g.over ? "bg-rose-500" : "bg-teal-500"} ${SHADES[i % SHADES.length]}`} style={{ left: `${Math.min(100, l)}%`, width: `${Math.min(100 - l, w)}%` }} />; }); })()}
+                  <span className="absolute -inset-y-1 w-[3px] -translate-x-1/2 rounded bg-slate-100" style={{ left: `${Math.min(100, (g.quota / scale) * 100)}%` }} />
+                </span>
+              ) : <Bullet g={g} scale={scale} h="h-1.5" />}
               <span className={`text-right font-mono ${g.over ? "font-semibold text-rose-300" : "text-slate-100"}`}>{Math.round(g.share)}%</span>
               <span className="text-right font-mono text-slate-400">{g.quota}%</span>
               <span className={`text-right font-mono ${g.over ? "text-rose-400" : d === 0 ? "text-slate-400" : "text-teal-400"}`}>{d > 0 ? `+${d}` : d}</span>
             </button>
+            {/* mở nhóm: mỗi người một dòng — ô màu khớp đoạn trên thanh nhóm · giờ · % giai đoạn (thẳng cột Thực tế) · % của nhóm */}
             {isOpen && (
-              <div className="pb-2 pl-6">
-                {g.mem.map((x) => (
-                  <div key={x.id || x.name} {...pTip(onTip, x)} className="grid cursor-default grid-cols-[minmax(0,1fr)_52px_40px] gap-x-2 rounded px-1.5 py-0.5 hover:bg-slate-800/70">
-                    <span className="truncate text-slate-300">{x.name}<span className="ml-1.5 text-[11px] text-slate-600">{x.role}</span></span>
-                    <span className="text-right font-mono text-slate-200">{fmtH(x.h)}</span>
-                    <span className="text-right font-mono text-[11px] text-slate-500">{pct(x.h, total)}%</span>
+              <div className="mb-2 ml-[7px] border-l border-slate-700 pl-3">
+                {g.mem.map((x, i) => (
+                  <div key={x.id || x.name} {...pTip(onTip, x)} className={`${COLS} cursor-default rounded py-1 hover:bg-slate-800/60`}>
+                    <span className="col-span-2 flex min-w-0 items-center gap-1.5">
+                      <span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${g.over ? "bg-rose-500" : "bg-teal-500"} ${SHADES[i % SHADES.length]}`} />
+                      <span className="min-w-0 truncate text-slate-200">{x.name}</span>
+                      <span className="ml-auto whitespace-nowrap font-mono text-[12px] text-slate-400">{fmtH(x.h)} h</span>
+                    </span>
+                    <span className="text-right font-mono text-slate-200">{pct(x.h, total)}%</span>
+                    <span className="col-span-2 text-right text-[11.5px] text-slate-500">{Math.round((x.h / (g.groupHours || 1)) * 100)}% của nhóm</span>
                   </div>
                 ))}
               </div>
@@ -82,10 +97,13 @@ const TableView = ({ gs, rest, total, onTip, scale }) => {
         <div className="pt-2">
           <div className="pb-0.5 text-[11px] text-slate-500">Không có định mức</div>
           {rest.map((x) => (
-            <div key={x.id || x.name} {...pTip(onTip, x)} className="grid cursor-default grid-cols-[minmax(0,1fr)_52px_40px] gap-x-2 rounded px-1.5 py-0.5 hover:bg-slate-800/70">
-              <span className="truncate text-slate-300">{x.name}<span className="ml-1.5 text-[11px] text-slate-600">{x.role}</span></span>
-              <span className="text-right font-mono text-slate-200">{fmtH(x.h)}</span>
-              <span className="text-right font-mono text-[11px] text-slate-500">{pct(x.h, total)}%</span>
+            <div key={x.id || x.name} {...pTip(onTip, x)} className={`${COLS} cursor-default rounded py-1 hover:bg-slate-800/60`}>
+              <span className="col-span-2 flex min-w-0 items-center gap-1.5 pl-[22px]">
+                <span className="min-w-0 truncate text-slate-300">{x.name}<span className="ml-1.5 text-[11px] text-slate-600">{x.role}</span></span>
+                <span className="ml-auto whitespace-nowrap font-mono text-[12px] text-slate-400">{fmtH(x.h)} h</span>
+              </span>
+              <span className="text-right font-mono text-slate-200">{pct(x.h, total)}%</span>
+              <span className="col-span-2" />
             </div>
           ))}
         </div>
