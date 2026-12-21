@@ -96,7 +96,7 @@ const CSS = (footL) => `
 body{font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;color:#0f172a;font-size:10.5px;line-height:1.42;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 section.pg{break-after:page} section.pg:last-child{break-after:auto}
 section.p1{min-height:187mm;display:flex;flex-direction:column} section.p1 .two{flex:1} section.p1 .two>div{display:flex;flex-direction:column;justify-content:space-between}
-.fit{zoom:1}
+.fit{zoom:1} .fit table.p2t td{padding-top:calc(3px + var(--ex,0px));padding-bottom:calc(3px + var(--ex,0px))} .fit table.t td{padding-top:calc(1px + var(--ex,0px));padding-bottom:calc(1px + var(--ex,0px))}
 h2{font-size:12.5px;margin:0 0 6px;padding:4px 8px 4px 6px;letter-spacing:.02em;break-after:avoid;display:flex;align-items:center;gap:7px;background:#eef2f8;border-radius:6px;border-bottom:2px solid #1b2a49}
 table.ot tr.pfirst td{border-top:1px solid #cbd5e1} table.ot td[rowspan]{border-bottom:1px solid #e2e8f0}
 h2 .k{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#1b2a49;color:#fff;font-size:10px;font-weight:700;line-height:1;letter-spacing:0}
@@ -188,34 +188,66 @@ ${m.hasPlan ? `<td class="r mono">${f(t.plan || 0)}</td><td class="r mono" style
   return `${header(m, true)}${info ? `<div class="muted" style="margin:-4px 0 7px">${info}</div>` : ""}${kpi}<div class="two"><div>${left1}${revs}</div><div>${phase}${dept}${tasks}</div></div>`;
 }
 
+/* mục 7 — cột chồng giờ mỗi kỳ, chia màu theo bộ phận (kỳ = tuần / tháng / quý tuỳ độ dài dự án) */
+function svgPer(m) {
+  const L = m.per.labels, n = L.length || 1, W = 1000, H = 178, X0 = 38, T = 16, PH = 132, cw = (W - X0 - 6) / n, bw = Math.min(cw * 0.66, 44);
+  const tot = L.map((_, i) => m.teams.reduce((a, t) => a + t.per[i], 0)), mx = Math.max(1, ...tot);
+  const step = Math.pow(10, Math.floor(Math.log10(mx))), nice = Math.ceil(mx / step) * step, sc = PH / nice;
+  let g = [0, nice / 2, nice].map((v) => `<line x1="${X0}" x2="${W}" y1="${(T + PH - v * sc).toFixed(1)}" y2="${(T + PH - v * sc).toFixed(1)}" stroke="${v ? "#e2e8f0" : "#94a3b8"}" stroke-width="1"/><text x="${X0 - 5}" y="${(T + PH - v * sc + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="#64748b">${f(v)}</text>`).join("");
+  g += m.per.breaks.map((i) => `<line x1="${(X0 + i * cw).toFixed(1)}" x2="${(X0 + i * cw).toFixed(1)}" y1="${T - 6}" y2="${T + PH + 14}" stroke="#94a3b8" stroke-dasharray="3 3"/>`).join("");
+  const every = Math.max(1, Math.ceil(30 / cw)), showV = cw >= 24;
+  L.forEach((lab, i) => {
+    const x = X0 + i * cw + (cw - bw) / 2; let y = T + PH;
+    for (const t of [...m.teams].reverse()) { const h = t.per[i] * sc; if (h > 0) { g += `<rect x="${x.toFixed(1)}" y="${(y - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(h - 1, 0.6).toFixed(1)}" fill="${t.color[0]}"/>`; y -= h; } }
+    if (showV && tot[i]) g += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="#0f172a">${f(tot[i])}</text>`;
+    if (i % every === 0) g += `<text x="${(x + bw / 2).toFixed(1)}" y="${T + PH + 12}" text-anchor="middle" font-size="9" fill="#64748b">${E(lab)}</text>`;
+  });
+  const leg = m.teams.map((t) => `<span style="display:inline-flex;align-items:center;gap:4px;margin-right:12px"><span style="width:9px;height:9px;border-radius:2px;background:${t.color[0]}"></span>${E(t.name)} <span class="muted mono">${f(t.h)} h</span></span>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${g}</svg><div style="font-size:9px;margin-top:2px">${leg}</div>`;
+}
+
 function page2(m) {
-  const vmax = Math.max(1, ...m.people.flatMap((p) => p.weeks));
-  const head = m.weekLabels.map((w) => `<th class="c" style="width:${m.weekLabels.length > 10 ? 40 : 46}px;letter-spacing:0">${E(w)}</th>`).join("");
+  const L = m.per.labels, n = L.length, U = m.per.unit, showN = n <= 16, brk = new Set(m.per.breaks);
+  const vmax = Math.max(1, ...m.people.flatMap((p) => p.per)), hmax = Math.max(1, ...m.people.map((p) => p.h));
+  const bl = (i) => (brk.has(i) ? "border-left:1.5px dashed #94a3b8;" : "");
+  /* nhiều cột (không ghi số): nhãn rút gọn "01" / "Q1", chỉ cột đầu và đầu mỗi năm ghi đủ năm → bảng không tràn ngang */
+  const lab = (w, i) => (showN || i === 0 || brk.has(i) ? w : w.slice(0, 2));
+  const head = L.map((w, i) => `<th class="c" style="${bl(i)}letter-spacing:0;padding:3px 1px;${showN ? "" : "font-size:7.5px"}">${E(lab(w, i))}</th>`).join("");
+  const cell = (v, st) => `<td class="w" style="${st}">${showN ? (v ? f(v) : "·") : ""}</td>`;
   const rows = [];
   m.depts.forEach((d) => {
-    rows.push(`<tr class="dept"><td>PHÒNG ${E(d.name.toUpperCase())}</td>${d.teams.reduce((acc, t) => acc.map((v, i) => v + t.weeks[i]), Array(m.weekLabels.length).fill(0)).map((v) => `<td class="w" style="background:#1b2a49;color:#fff">${f(v)}</td>`).join("")}<td class="r mono">${f(d.h)}</td><td class="r mono">${pct(d.h, m.total)}</td><td></td><td class="r mono">${f(d.ot)}</td><td></td></tr>`);
+    const dp = d.teams.reduce((acc, t) => acc.map((v, i) => v + t.per[i]), Array(n).fill(0));
+    rows.push(`<tr class="dept"><td>PHÒNG ${E(d.name.toUpperCase())}</td>${dp.map((v, i) => cell(v, `${bl(i)}background:#1b2a49;color:#fff`)).join("")}<td class="r mono">${f(d.h)}</td><td class="r mono">${pct(d.h, m.total)}</td><td></td><td class="r mono">${f(d.ot)}</td><td></td></tr>`);
     d.teams.forEach((t) => {
       const [c, bg] = t.color;
-      rows.push(`<tr class="team"><td style="background:${bg};color:${c}">${E(t.name)}</td>${t.weeks.map((v) => `<td class="w" style="background:${bg};color:${c}">${v ? f(v) : "·"}</td>`).join("")}<td class="r mono" style="background:${bg}">${f(t.h)}</td><td class="r mono" style="background:${bg}">${pct(t.h, m.total)}</td><td style="background:${bg}"></td><td class="r mono" style="background:${bg}">${t.ot ? f(t.ot) : "—"}</td><td style="background:${bg}"></td></tr>`);
+      rows.push(`<tr class="team"><td style="background:${bg};color:${c}"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${c};margin-right:5px"></span>${E(t.name)}</td>${t.per.map((v, i) => cell(v, `${bl(i)}background:${bg};color:${c}`)).join("")}<td class="r mono" style="background:${bg}">${f(t.h)}</td><td class="r mono" style="background:${bg}">${pct(t.h, m.total)}</td><td style="background:${bg}"></td><td class="r mono" style="background:${bg}">${t.ot ? f(t.ot) : "—"}</td><td style="background:${bg}"></td></tr>`);
       t.mem.forEach((p) => {
         const tt = Object.entries(p.tasks).filter(([k]) => k !== "__ot__").sort((a, b) => b[1] - a[1]).slice(0, 2)
           .map(([k, h]) => `${E(m.tasks.find((x) => x.id === k)?.name || "(tác vụ đã xoá)")} <span class="muted">${f(h)}</span>`).join(" · ");
-        rows.push(`<tr><td style="padding-left:14px;white-space:nowrap"><b>${E(p.name)}</b></td>${p.weeks.map((v) => `<td class="w" style="${heat(v, vmax)}">${v ? f(v) : "·"}</td>`).join("")}
-<td class="r mono"><b>${f(p.h)}</b></td><td class="r mono">${pct(p.h, m.total)}</td><td class="r mono muted">${pct(p.h, t.h)}</td><td class="r mono">${p.ot ? f(p.ot) : "—"}</td><td style="font-size:9px;line-height:1.3">${tt}</td></tr>`);
+        const w1 = (p.h / hmax) * 100, w2 = (p.ot / hmax) * 100;
+        rows.push(`<tr><td style="padding-left:14px;white-space:nowrap"><b>${E(p.name)}</b></td>${p.per.map((v, i) => cell(v, bl(i) + heat(v, vmax))).join("")}
+<td class="r mono" style="min-width:${showN ? 52 : 92}px"><div style="display:flex;align-items:center;justify-content:flex-end;gap:5px">${showN ? "" : `<span style="flex:1;height:7px;position:relative;background:#eef2f8;border-radius:2px"><span style="position:absolute;left:0;top:0;bottom:0;width:${w1.toFixed(1)}%;background:${c};opacity:.45;border-radius:2px"></span>${p.ot ? `<span style="position:absolute;top:0;bottom:0;left:${(w1 - w2).toFixed(1)}%;width:${w2.toFixed(1)}%;background:${c}"></span>` : ""}</span>`}<b>${f(p.h)}</b></div></td><td class="r mono">${pct(p.h, m.total)}</td><td class="r mono muted">${pct(p.h, t.h)}</td><td class="r mono">${p.ot ? f(p.ot) : "—"}</td><td style="font-size:9px;line-height:1.3">${tt}</td></tr>`);
       });
     });
   });
-  const tbl = `<table class="g"><thead><tr><th></th>${head}<th class="r">Tổng</th><th class="r">% dự án</th><th class="r">% bộ phận</th><th class="r">Tăng ca</th><th style="width:200px">Tác vụ chính</th></tr></thead>${rows.join("")}</table>`;
+  const tbl = `<table class="g p2t"><thead><tr><th></th>${head}<th class="r">Tổng</th><th class="r">% dự án</th><th class="r">% bộ phận</th><th class="r">Tăng ca</th><th style="width:${n > 16 ? 160 : 200}px">Tác vụ chính</th></tr></thead>${rows.join("")}</table>`;
+  const note = showN ? "" : `<div class="note">Ô càng đậm càng nhiều giờ; số từng ô xem ở file Excel. Thanh ở cột Tổng: phần đậm cuối thanh = tăng ca.</div>`;
+  return `<h2><span class="k">7</span>Giờ theo ${U} · cả dự án ${L.length ? `(${E(L[0])} – ${E(L[L.length - 1])})` : ""}</h2>${svgPer(m)}
+<h2 style="margin-top:12px"><span class="k">8</span>Nhân sự theo ${U}</h2>${tbl}${note}`;
+}
+
+/* mục 10 — tăng ca gộp (cuối trang 3) */
+function otSection(m) {
   let ot = "";
   if (m.ot) {
-    /* mục 8 — tăng ca gộp: Nhân sự / Bộ phận / Tác vụ / OT1 / OT2 … / Tổng */
+    /* mục 10 — tăng ca gộp: Nhân sự / Bộ phận / Tác vụ / OT1 / OT2 … / Tổng */
     const bandCols = m.bands.map((b, i) => `<th class="r" style="letter-spacing:0">OT${i + 1}<div style="font-weight:400;text-transform:none;font-size:8px">${E(b.label)}</div></th>`).join("");
     const body = m.otPeople.map((p) => p.rows.map((o, j) => `<tr${j === 0 ? ' class="pfirst"' : ""}>${j === 0 ? `<td rowspan="${p.rows.length}" style="vertical-align:top"><b>${E(p.name)}</b></td><td rowspan="${p.rows.length}" class="mono" style="vertical-align:top">${E(p.team)}</td>` : ""}<td>${E(o.name)}</td>${m.bands.map((b) => `<td class="r mono">${o.b[b.k] ? f(o.b[b.k]) : "—"}</td>`).join("")}<td class="r mono"><b>${f(o.h)}</b></td></tr>`).join("")).join("");
     const tot = m.bands.map((b) => m.otByTask.reduce((a, o) => a + (o.b[b.k] || 0), 0));
-    ot = `<div style="margin-top:10px"><h2><span class="k">8</span>Tăng ca · ${f(m.ot)} h (${pct(m.ot, m.total)})</h2><table class="g ot"><thead><tr><th style="width:22%">Nhân sự</th><th style="width:8%">Bộ phận</th><th>Tác vụ</th>${bandCols}<th class="r">Tổng</th></tr></thead>${body}
+    ot = `<div style="margin-top:12px"><h2><span class="k">10</span>Tăng ca · ${f(m.ot)} h (${pct(m.ot, m.total)})</h2><table class="g ot"><thead><tr><th style="width:22%">Nhân sự</th><th style="width:8%">Bộ phận</th><th>Tác vụ</th>${bandCols}<th class="r">Tổng</th></tr></thead>${body}
 <tr class="sum"><td colspan="3">Tổng</td>${tot.map((v) => `<td class="r mono">${f(v)}</td>`).join("")}<td class="r mono">${f(m.ot)}</td></tr></table></div>`;
   }
-  return `${header(m, false)}<h2><span class="k">7</span>Nhân sự theo tuần</h2>${tbl}${ot}`;
+  return ot;
 }
 
 export function shortNames(people) {
@@ -247,7 +279,7 @@ function page3(m) {
   }
   if (m.ot) rows.push(`<tr class="grp"><td></td><td>Tăng ca <span class="muted" style="font-weight:400">· mọi khung giờ</span></td>${cols.map((c) => { const v = byPerson ? m.people.find((p) => p.key === c.key).ot : m.teams.find((t) => t.id === c.key).ot; return `<td class="w mono">${v ? f(v) : "·"}</td>`; }).join("")}<td class="r mono">${f(m.ot)}</td><td class="r mono">${pct(m.ot, m.total)}</td><td></td></tr>`);
   rows.push(`<tr class="sum"><td></td><td>Tổng</td>${cols.map((c) => `<td class="w">${f(c.total)}</td>`).join("")}<td class="r mono">${f(m.total)}</td><td class="r mono">100%</td><td></td></tr>`);
-  return `${header(m, false)}<h2><span class="k">9</span>Tác vụ × ${byPerson ? "nhân sự" : "bộ phận"} (giờ)</h2><table class="g t">${`<thead>${head}</thead>`}${rows.join("")}</table>`;
+  return `<h2><span class="k">9</span>Tác vụ × ${byPerson ? "nhân sự" : "bộ phận"} (giờ)</h2><table class="g t">${`<thead>${head}</thead>`}${rows.join("")}</table>${otSection(m)}`;
 }
 
 /* bổ sung ngày, giờ xuất, màu bộ phận — dùng chung cho PDF và Excel (gọi nhiều lần không sao) */
@@ -259,10 +291,11 @@ export function prepareReport(m) {
   return m;
 }
 
-/* trang 2 (mục 7–9) co chữ để vừa khít 1 trang A4: zoom từ 1 xuống tối thiểu 0.8 (80%); chạy lúc tải và ngay trước khi in */
+/* trang 2 (mục 7–8) và trang 3 (mục 9–10) vừa khít 1 trang A4: thừa chỗ → giãn dòng bảng (tối đa +8px); thiếu chỗ → co chữ (zoom tối thiểu 80%), vẫn thiếu thì tràn sang trang sau. Chạy lúc tải và ngay trước khi in */
 const FIT_JS = `(function(){function fit(){var m=document.createElement('div');m.style.cssText='height:187mm;position:absolute;visibility:hidden;width:1px';document.body.appendChild(m);var A=m.offsetHeight;m.parentNode.removeChild(m);
 var bs=document.querySelectorAll('.fitbox');for(var k=0;k<bs.length;k++){var o=bs[k],f=o.firstElementChild,z=1;f.style.zoom=1;
-for(var i=0;i<5;i++){var h=o.offsetHeight;if(h<=A)break;if(z<=0.8)break;z=Math.max(0.8,z*A/h*0.99);f.style.zoom=z;}}}
+f.style.setProperty('--ex','0px');for(var i=0;i<5;i++){var h=o.offsetHeight;if(h<=A)break;if(z<=0.8)break;z=Math.max(0.8,z*A/h*0.99);f.style.zoom=z;}
+if(z===1&&o.offsetHeight<A){var e=0;while(e<8){e+=0.5;f.style.setProperty('--ex',e+'px');if(o.offsetHeight>A){f.style.setProperty('--ex',(e-0.5)+'px');break;}}}}}
 fit();window.addEventListener('beforeprint',fit);})();`;
 
 export function reportHtml(m) {
@@ -270,7 +303,7 @@ export function reportHtml(m) {
   const title = reportFileName(m);
   const footL = title.replace(/["\\]/g, "");
   const body = m.total
-    ? `<section class="pg p1">${page1(m)}</section><section class="pg"><div class="fitbox"><div class="fit">${page2(m)}</div></div></section><section class="pg">${page3(m)}</section>`
+    ? `<section class="pg p1">${page1(m)}</section><section class="pg"><div class="fitbox"><div class="fit">${page2(m)}</div></div></section><section class="pg"><div class="fitbox"><div class="fit">${page3(m)}</div></div></section>`
     : `<section class="pg">${header(m, true)}<p class="muted">Chưa có giờ đã gửi trong phạm vi này.</p></section>`;
   return { title, html: `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${E(title)}</title><style>${CSS(footL)}</style></head><body>${body}<script>${FIT_JS}</script></body></html>` };
 }

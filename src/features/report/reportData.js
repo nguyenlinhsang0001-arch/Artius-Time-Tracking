@@ -103,6 +103,28 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
   const nCols = shownWeeks.length + (earlier ? 1 : 0);
   const weekLabels = [...(earlier ? ["Trước đó"] : []), ...shownWeeks.map((w) => `${w.slice(8, 10)}/${w.slice(5, 7)}`)];
 
+  /* kỳ cho trang 2 (mục 7–8), phủ CẢ dự án: ≤ 12 tuần → tuần · ≤ 24 tháng → tháng · dài hơn → quý */
+  const yy = (y) => String(y % 100).padStart(2, "0");
+  const per = { grain: "week", unit: "tuần", labels: [], breaks: [] };
+  let perOf = () => 0;
+  if (rows.length) {
+    const d0 = parseD(rows[0].ngay), d1 = parseD(rows[rows.length - 1].ngay);
+    const mI = (d) => d.getFullYear() * 12 + d.getMonth(), qI = (d) => d.getFullYear() * 4 + Math.floor(d.getMonth() / 3);
+    if (allWeeks.length <= 12) {
+      per.labels = allWeeks.map((w) => `${w.slice(8, 10)}/${w.slice(5, 7)}`);
+      perOf = (s) => Math.max(0, allWeeks.indexOf(fmt(mondayOf(parseD(s)))));
+    } else if (mI(d1) - mI(d0) + 1 <= 24) {
+      const a = mI(d0); Object.assign(per, { grain: "month", unit: "tháng" });
+      for (let i = a; i <= mI(d1); i++) { per.labels.push(`${String((i % 12) + 1).padStart(2, "0")}/${yy(Math.floor(i / 12))}`); if (i > a && i % 12 === 0) per.breaks.push(i - a); }
+      perOf = (s) => mI(parseD(s)) - a;
+    } else {
+      const a = qI(d0); Object.assign(per, { grain: "quarter", unit: "quý" });
+      for (let i = a; i <= qI(d1); i++) { per.labels.push(`Q${(i % 4) + 1}/${yy(Math.floor(i / 4))}`); if (i > a && i % 4 === 0) per.breaks.push(i - a); }
+      perOf = (s) => qI(parseD(s)) - a;
+    }
+  }
+  const nPer = per.labels.length;
+
   /* kế hoạch (cả dự án — lưới Kế hoạch không chia giai đoạn): giờ = số người × giờ chuẩn tuần; theo bộ phận = vai trò gộp về vai trò chính */
   const planWeek = {}, planTeam = {};
   let hasPlan = false;
@@ -140,8 +162,8 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
     const role = r.vai_tro || e?.role || "";
     const team = parentRole(pm, role) || "—";
     const k = `${r.emp_id}|${team}`, h = Number(r.gio);
-    const p = ppl.get(k) || { id: r.emp_id, key: k, name: e?.name || "(nhân sự đã xoá)", team, role, lastDay: "", h: 0, ot: 0, weeks: Array(nCols).fill(0), tasks: {} };
-    p.h += h; p.weeks[colOf(r.ngay)] += h;
+    const p = ppl.get(k) || { id: r.emp_id, key: k, name: e?.name || "(nhân sự đã xoá)", team, role, lastDay: "", h: 0, ot: 0, weeks: Array(nCols).fill(0), per: Array(nPer).fill(0), tasks: {} };
+    p.h += h; p.weeks[colOf(r.ngay)] += h; p.per[perOf(r.ngay)] += h;
     if (r.ngay >= p.lastDay) { p.lastDay = r.ngay; p.role = role; }
     if (isOtId(r.task_id)) {
       p.ot += h; ot += h;
@@ -160,8 +182,8 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
   const teamMap = new Map();
   for (const p of ppl.values()) {
     p.title = roleTitle(p.role) || p.role;
-    const t = teamMap.get(p.team) || { id: p.team, name: roleTitle(p.team) || p.team, dept: deptOf(p.team, empById.get(p.id)), h: 0, ot: 0, mem: [], weeks: Array(nCols).fill(0) };
-    t.h += p.h; t.ot += p.ot; t.mem.push(p); p.weeks.forEach((v, i) => { t.weeks[i] += v; });
+    const t = teamMap.get(p.team) || { id: p.team, name: roleTitle(p.team) || p.team, dept: deptOf(p.team, empById.get(p.id)), h: 0, ot: 0, mem: [], weeks: Array(nCols).fill(0), per: Array(nPer).fill(0) };
+    t.h += p.h; t.ot += p.ot; t.mem.push(p); p.weeks.forEach((v, i) => { t.weeks[i] += v; }); p.per.forEach((v, i) => { t.per[i] += v; });
     teamMap.set(p.team, t);
   }
   const quota = scope ? projectQuota(project, scope) : {};
@@ -201,7 +223,7 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
     client: project.client || "", pm: project.pm ? empById.get(project.pm)?.name || "(nhân sự đã xoá)" : "",
     phases, inScope, focus, total, budget, rate, ot,
     weekLabels, weekRows, earlier, shownWeeks, allWeeks, hasPlan, planDone, actualDone, nPastWeeks: pastWeeks.length,
-    depts, teams, people, otherDepts, tasks: taskList, groups: groupOrder, otByTask, otPeople, bands: [...bands.entries()].map(([k, label]) => ({ k, label })),
+    depts, teams, people, otherDepts, tasks: taskList, groups: groupOrder, otByTask, otPeople, per, bands: [...bands.entries()].map(([k, label]) => ({ k, label })),
     unsentH, unsentPeople, revs: src.revs, firstDay: rows[0]?.ngay || "", lastDay: rows[rows.length - 1]?.ngay || "",
   };
 }

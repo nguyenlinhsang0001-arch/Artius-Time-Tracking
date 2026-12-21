@@ -1,7 +1,8 @@
 /* ARTIUS TIME v13.84 — XUẤT EXCEL BÁO CÁO MỘT DỰ ÁN, cùng số liệu và cùng bố cục với bản PDF (reportHtml):
      Sheet "1 Tổng quan"            = trang 1 (đầu trang, 4 ô chỉ số, mục 1–2 & 6 bên trái, mục 3–5 bên phải)
-     Sheet "2 Nhân sự theo tuần"    = trang 2 (mục 7, rồi tăng ca 8 và 9 xếp dưới)
-     Sheet "3 Tác vụ x nhân sự"     = trang 3 (mục 10)
+     Sheet "2 Nhân sự theo kỳ"      = trang 2 (mục 7 giờ theo kỳ, mục 8 nhân sự theo kỳ; kỳ = tuần / tháng / quý)
+     Sheet "3 Tác vụ & tăng ca"     = trang 3 (mục 9 tác vụ × nhân sự, mục 10 tăng ca)
+     Chỉ sheet 1 có khối tiêu đề dự án; sheet 2–3 bắt đầu ngay bằng nội dung.
    Ô số là số thật (cộng / lọc được). Màu, đậm, ô nhiệt theo đúng bản PDF. Biểu đồ cột của mục 1 không có trong Excel
    (bảng số ngay dưới biểu đồ vẫn đủ); thanh tiến độ vẽ bằng ký tự █.
    Thư viện: xlsx-js-style (SheetJS + định dạng ô), chỉ tải khi bấm xuất. Sau khi ghi, sửa XML từng sheet (fflate) để có:
@@ -245,25 +246,42 @@ function sheet1(X, m) {
   return { ws: toSheet(X, g, widths), freeze: null };
 }
 
-/* ─── sheet 2: nhân sự theo tuần + tăng ca ────────────────────────────────── */
+/* ─── sheet 2: giờ theo kỳ (mục 7) + nhân sự theo kỳ (mục 8) — kỳ = tuần / tháng / quý, phủ cả dự án ─ */
 function sheet2(X, m) {
-  const g = makeGrid(), n = m.weekLabels.length;
+  const L = m.per.labels, n = L.length, U = m.per.unit;
+  const g = makeGrid();
   const C = { tot: n + 1, pp: n + 2, pt: n + 3, ot: n + 4, tk: n + 5 };
   const W = C.tk;
-  header(g, m, W, false);
-  let r = 4;
-  r = title(g, r, 0, W, "7", "Nhân sự theo tuần");
+  let r = 0;
+  /* mục 7 — giờ mỗi kỳ theo bộ phận (số liệu của biểu đồ cột chồng trong PDF) */
+  r = title(g, r, 0, W, "7", `Giờ theo ${U} · cả dự án${n ? ` (${L[0]} – ${L[n - 1]})` : ""}`);
+  g.put(r, 0, "Bộ phận", TH());
+  L.forEach((w, i) => g.put(r, 1 + i, w, TH("center")));
+  g.put(r, C.tot, "Tổng", TH("right")); g.put(r, C.pp, "% dự án", TH("right"));
+  r++;
+  for (const t of m.teams) {
+    g.put(r, 0, `■ ${t.name}`, TD({ c: t.color[0], b: true }));
+    t.per.forEach((v, i) => g.put(r, 1 + i, v ? r1(v) : "·", TD({ h: "center", c: v ? "#0f172a" : "#cbd5e1" }), v ? NUM : undefined));
+    g.put(r, C.tot, r1(t.h), TD({ h: "right", b: true }), NUM); g.put(r, C.pp, t.h / (m.total || 1), TD({ h: "right" }), PCT);
+    r++;
+  }
+  { const sum = st({ b: true, bt: ["medium", "#1b2a49"], h: "center" });
+    g.put(r, 0, "Tổng", { ...sum, alignment: { horizontal: "left", vertical: "center" } });
+    L.forEach((_, i) => g.put(r, 1 + i, r1(m.teams.reduce((a, t) => a + t.per[i], 0)), sum, NUM));
+    g.put(r, C.tot, r1(m.total), { ...sum, alignment: { horizontal: "right", vertical: "center" } }, NUM); g.put(r, C.pp, 1, { ...sum, alignment: { horizontal: "right", vertical: "center" } }, PCT);
+    r += 3; }
+  r = title(g, r, 0, W, "8", `Nhân sự theo ${U}`);
   const hr = r;
   g.put(r, 0, "", TH());
-  m.weekLabels.forEach((w, i) => g.put(r, 1 + i, w, TH("center")));
+  L.forEach((w, i) => g.put(r, 1 + i, w, TH("center")));
   [["Tổng", C.tot], ["% dự án", C.pp], ["% bộ phận", C.pt], ["Tăng ca", C.ot]].forEach(([h, c]) => g.put(r, c, h, TH("right")));
   g.put(r, C.tk, "Tác vụ chính", TH());
   r++;
-  const vmax = Math.max(1, ...m.people.flatMap((p) => p.weeks));
+  const vmax = Math.max(1, ...m.people.flatMap((p) => p.per));
   const DK = { bg: "#1b2a49", c: "#ffffff", b: true };
   for (const d of m.depts) {
     g.put(r, 0, `PHÒNG ${d.name.toUpperCase()}`, st(DK));
-    d.teams.reduce((acc, t) => acc.map((v, i) => v + t.weeks[i]), Array(n).fill(0)).forEach((v, i) => g.put(r, 1 + i, r1(v), st({ ...DK, h: "center", bw: 1 }), NUM));
+    d.teams.reduce((acc, t) => acc.map((v, i) => v + t.per[i]), Array(n).fill(0)).forEach((v, i) => g.put(r, 1 + i, r1(v), st({ ...DK, h: "center", bw: 1 }), NUM));
     g.put(r, C.tot, r1(d.h), st({ ...DK, h: "right" }), NUM);
     g.put(r, C.pp, d.h / (m.total || 1), st({ ...DK, h: "right" }), PCT);
     g.put(r, C.pt, "", st(DK));
@@ -273,7 +291,7 @@ function sheet2(X, m) {
     for (const t of d.teams) {
       const [c, bg] = t.color, TS = { bg, c, b: true };
       g.put(r, 0, t.name, st(TS));
-      t.weeks.forEach((v, i) => g.put(r, 1 + i, v ? r1(v) : "·", st({ ...TS, h: "center", bw: 1 }), v ? NUM : undefined));
+      t.per.forEach((v, i) => g.put(r, 1 + i, v ? r1(v) : "·", st({ ...TS, h: "center", bw: 1 }), v ? NUM : undefined));
       g.put(r, C.tot, r1(t.h), st({ ...TS, h: "right" }), NUM);
       g.put(r, C.pp, t.h / (m.total || 1), st({ ...TS, h: "right" }), PCT);
       g.put(r, C.pt, "", st(TS));
@@ -282,7 +300,7 @@ function sheet2(X, m) {
       r++;
       for (const p of t.mem) {
         g.put(r, 0, `   ${p.name}`, TD({ b: false }));
-        p.weeks.forEach((v, i) => {
+        p.per.forEach((v, i) => {
           const a = v ? 0.08 + 0.82 * Math.min(1, v / vmax) : 0;
           g.put(r, 1 + i, v ? r1(v) : "·", st({ h: "center", bw: 1, bg: v ? blend(a) : null, c: !v ? "#cbd5e1" : a > 0.5 ? "#ffffff" : "#0f172a" }), v ? NUM : undefined);
         });
@@ -297,15 +315,21 @@ function sheet2(X, m) {
       }
     }
   }
-  r += 2;
 
+  const widths = [34, ...L.map(() => (n > 16 ? 6.5 : 7.5)), 9, 9, 10, 9, 46];
+  return { ws: toSheet(X, g, widths), freeze: { row: hr + 1, col: 1 } };
+}
+
+/* mục 10 — tăng ca gộp, cuối sheet 3 (cột 0–1 = nhân sự, 2 = bộ phận, 3–7 = tác vụ, rồi từng khung OT, tổng) */
+function otBlock(g, r, W, m) {
   if (m.ot) {
+    r += 2;
     const pc = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "—");
-    /* mục 8 — tăng ca gộp: Nhân sự / Bộ phận / Tác vụ / OT1 / OT2 … / Tổng */
-    r = title(g, r, 0, W, "8", `Tăng ca · ${r1(m.ot)} h (${pc(m.ot, m.total)})`);
-    const TC0 = 3, TC1 = 8, bc = (i) => TC1 + 1 + i * 2, tc = TC1 + 1 + m.bands.length * 2;
-    g.put(r, 0, "Nhân sự", TH());
-    g.box(r, 1, r, 2, "Bộ phận", TH());
+    /* mục 10 — tăng ca gộp: Nhân sự / Bộ phận / Tác vụ / OT1 / OT2 … / Tổng */
+    r = title(g, r, 0, W, "10", `Tăng ca · ${r1(m.ot)} h (${pc(m.ot, m.total)})`);
+    const TC0 = 3, TC1 = 7, bc = (i) => TC1 + 1 + i * 2, tc = TC1 + 1 + m.bands.length * 2;
+    g.box(r, 0, r, 1, "Nhân sự", TH());
+    g.put(r, 2, "Bộ phận", TH());
     g.box(r, TC0, r, TC1, "Tác vụ", TH());
     m.bands.forEach((b, i) => g.box(r, bc(i), r, bc(i) + 1, `OT${i + 1} (${b.label})`, TH("right")));
     g.box(r, tc, r, tc + 1, "Tổng", TH("right"));
@@ -318,16 +342,15 @@ function sheet2(X, m) {
         g.box(r, tc, r, tc + 1, r1(o.h), TD({ h: "right", b: true }), NUM);
         r++;
       }
-      g.box(r0, 0, r - 1, 0, p.name, { ...TD({ b: true }), alignment: { vertical: "top", wrapText: true } });
-      g.box(r0, 1, r - 1, 2, p.team, { ...TD(), alignment: { vertical: "top" } });
+      g.box(r0, 0, r - 1, 1, p.name, { ...TD({ b: true }), alignment: { vertical: "top", wrapText: true } });
+      g.box(r0, 2, r - 1, 2, p.team, { ...TD(), alignment: { vertical: "top" } });
     }
     const sum = st({ b: true, bt: ["medium", "#1b2a49"], h: "right" });
     g.box(r, 0, r, TC1, "Tổng", { ...sum, alignment: { horizontal: "left", vertical: "center" } });
     m.bands.forEach((b, i) => g.box(r, bc(i), r, bc(i) + 1, r1(m.otByTask.reduce((a, o) => a + (o.b[b.k] || 0), 0)), sum, NUM));
     g.box(r, tc, r, tc + 1, r1(m.ot), sum, NUM);
   }
-  const widths = [34, ...m.weekLabels.map(() => 7.5), 9, 9, 10, 9, 46];
-  return { ws: toSheet(X, g, widths), freeze: { row: hr + 1, col: 1 } };
+  return r;
 }
 
 /* ─── sheet 3: tác vụ × nhân sự ───────────────────────────────────────────── */
@@ -338,8 +361,7 @@ function sheet3(X, m) {
     : m.teams.map((t) => ({ key: t.id, get: (tid) => t.mem.reduce((a, p) => a + (p.tasks[tid] || 0), 0), total: t.h, ot: t.ot }));
   const sn = shortNames(m.people);
   const N = cols.length, CT = 2 + N, CP = CT + 1, CB = CT + 2, W = CB;
-  header(g, m, W, false);
-  let r = 4;
+  let r = 0;
   r = title(g, r, 0, W, "9", `Tác vụ × ${byPerson ? "nhân sự" : "bộ phận"} (giờ)`);
   if (byPerson) {
     let c = 2;
@@ -398,6 +420,7 @@ function sheet3(X, m) {
   g.put(r, CP, 1, { ...SUM, alignment: { horizontal: "right", vertical: "center" } }, PCT);
   g.put(r, CB, "", SUM);
   r++;
+  r = otBlock(g, r, W, m);
   const widths = [6, 44, ...cols.map(() => 8.5), 9, 7, 12];
   return { ws: toSheet(X, g, widths), freeze: { row: hr + 1, col: 2 } };
 }
@@ -421,7 +444,7 @@ export async function buildReportXlsx(m) {
   prepareReport(m);
   const X = await loadLib();
   const wb = X.utils.book_new();
-  const sheets = m.total ? [["1 Tổng quan", sheet1(X, m)], ["2 Nhân sự theo tuần", sheet2(X, m)], ["3 Tác vụ x nhân sự", sheet3(X, m)]] : [];
+  const sheets = m.total ? [["1 Tổng quan", sheet1(X, m)], ["2 Nhân sự theo kỳ", sheet2(X, m)], ["3 Tác vụ & tăng ca", sheet3(X, m)]] : [];
   if (!sheets.length) {
     const g = makeGrid(); header(g, m, 8, true); g.box(4, 0, 4, 8, "Chưa có giờ đã gửi trong phạm vi này.", st({ c: "#64748b" }));
     sheets.push(["1 Tổng quan", { ws: toSheet(X, g, [14, 10, 10, 10, 10, 10, 10, 10, 10]), freeze: null }]);
@@ -433,7 +456,7 @@ export async function buildReportXlsx(m) {
   const footer = reportFileName(m);
   sheets.forEach(([, s], i) => {
     const k = `xl/worksheets/sheet${i + 1}.xml`;
-    if (files[k]) files[k] = strToU8(patchSheetXml(strFromU8(files[k]), { freeze: s.freeze, footer, fitH: i < 2 ? 1 : 0 }));
+    if (files[k]) files[k] = strToU8(patchSheetXml(strFromU8(files[k]), { freeze: s.freeze, footer, fitH: 1 }));
   });
   return { name: `${reportFileName(m)}.xlsx`, bytes: zipSync(files, { level: 6 }) };
 }
