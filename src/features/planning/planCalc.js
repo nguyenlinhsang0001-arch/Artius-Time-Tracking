@@ -41,6 +41,35 @@ export const slotIndexOf = (start, date, nYears = 2) => {
   if (y < start || y > start + nYears - 1) return -1;
   return (y - start) * PER_YEAR + d.getMonth() * SLOTS + slotOfMonday(d) - 1;
 };
+/* v13.85 — GIỜ KẾ HOẠCH THEO TUẦN THẬT (biểu đồ dự án ở Dashboard + báo cáo PDF / Excel).
+   Cột 4 của tháng nhận mọi thứ Hai từ ngày 22 trở đi (có tháng 2 thứ Hai): kế hoạch của cột CHIA ĐỀU cho số thứ Hai
+   rơi vào cột, để cộng theo tuần thật không tính trùng. Tổng theo tháng = đúng tổng 4 cột của lưới. */
+export const mondaysInSlot = (date) => {
+  const d = mondayOf(date);
+  if (slotOfMonday(d) < SLOTS) return 1;
+  const y = d.getFullYear(), mo = d.getMonth(), last = new Date(y, mo + 1, 0).getDate();
+  let c = 0; for (let day = 22; day <= last; day++) if (new Date(y, mo, day).getDay() === 1) c++;
+  return c || 1;
+};
+/* thứ Hai đầu tiên thuộc cột i (lưới bắt đầu từ năm start) */
+export const mondayOfSlot = (start, i) => {
+  const y = start + Math.floor(i / PER_YEAR), k = i % PER_YEAR, mo = Math.floor(k / SLOTS), s = (k % SLOTS) + 1;
+  for (let day = (s - 1) * 7 + 1; day <= (s === SLOTS ? 31 : s * 7); day++) { const d = new Date(y, mo, day); if (d.getMonth() !== mo) break; if (d.getDay() === 1) return d; }
+  return null;
+};
+/* thứ Hai của cột đầu tiên dự án có số trên lưới (null = chưa có kế hoạch) */
+export const firstPlanMonday = (plan, pid, start) => {
+  const rows = Object.values(plan?.[pid] || {}), len = Math.max(0, ...rows.map((a) => a?.length || 0));
+  for (let i = 0; i < len; i++) if (rows.some((a) => Number(a?.[i]) > 0)) return mondayOfSlot(start, i);
+  return null;
+};
+/* giờ kế hoạch của dự án trong tuần thật có thứ Hai = date: số người × giờ chuẩn tuần ÷ số thứ Hai chung cột */
+export const planHoursOfWeek = (plan, pid, start, nYears, date, std) => {
+  const i = slotIndexOf(start, date, nYears);
+  if (i < 0) return 0;
+  const n = Object.values(plan?.[pid] || {}).reduce((a, arr) => a + (Number(arr?.[i]) || 0), 0);
+  return n ? (n * std) / mondaysInSlot(date) : 0;
+};
 /* mọi thứ Hai THẬT trong khoảng, kèm cột kế hoạch của nó — để so giờ thực tế theo từng tuần thật (tuần 5 trỏ vào cột 4) */
 export const realWeeksOfYears = (start, nYears) => {
   const out = [];

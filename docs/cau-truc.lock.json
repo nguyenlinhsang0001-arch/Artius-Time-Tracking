@@ -1,6 +1,6 @@
 {
- "version": "v13.84",
- "prevVersion": "v13.83",
+ "version": "v13.85",
+ "prevVersion": "v13.84",
  "graph": {
   "nodes": {
    "hub": "ARTIUS TIME",
@@ -979,6 +979,7 @@
    "db_snap": "artius_plan_snapshot",
    "db_rev": "artius_plan_rev",
    "db_rate": "artius_level_rate",
+   "db_deadline": "artius_deadline_rev",
    "db_push": "artius_push · push_log",
    "db_meta": "artius_meta · artius_kv",
    "employees": "Nhân sự",
@@ -1030,7 +1031,9 @@
    "s_board": "Bảng công",
    "s_app": "Khung app",
    "g_sqlsave": "Lưu riêng qua hàm SQL",
-   "g_planfn": "Lưu kế hoạch qua hàm SQL"
+   "g_planfn": "Lưu kế hoạch qua hàm SQL",
+   "rpc_artius_deadline_edit": "deadline_edit",
+   "rpc_artius_deadline_delete": "deadline_delete"
   },
   "edges": [
    "d_effort|d_load|calc",
@@ -1041,6 +1044,7 @@
    "d_std|d_load|calc",
    "d_std|d_week|calc",
    "db_accounts|employees|ref",
+   "db_deadline|db_accounts|read",
    "db_hours|d_server|read",
    "db_hours|d_server|write",
    "db_hours|db_config|read",
@@ -1092,6 +1096,7 @@
    "g_rls|d_server|rule",
    "g_rls|db_accounts|rule",
    "g_rls|db_config|rule",
+   "g_rls|db_deadline|rule",
    "g_rls|db_meta|rule",
    "g_rls|db_plan|rule",
    "g_rls|db_push|rule",
@@ -1115,6 +1120,7 @@
    "hub|d_server|store",
    "hub|db_accounts|store",
    "hub|db_config|store",
+   "hub|db_deadline|store",
    "hub|db_meta|store",
    "hub|db_plan|store",
    "hub|db_push|store",
@@ -1151,6 +1157,9 @@
    "reminders|db_config|store",
    "roles|db_config|store",
    "roles|depts|ref",
+   "rpc_artius_deadline_delete|db_deadline|read",
+   "rpc_artius_deadline_delete|db_deadline|write",
+   "rpc_artius_deadline_edit|db_deadline|write",
    "s_app|d_server|read",
    "s_app|db_config|read",
    "s_app|db_config|write",
@@ -1278,6 +1287,8 @@
    "s_plan|thresholds|write",
    "s_projects|d_budget|read",
    "s_projects|d_server|read",
+   "s_projects|db_deadline|read",
+   "s_projects|db_deadline|write",
    "s_projects|db_ts|read",
    "s_projects|employees|read",
    "s_projects|employees|write",
@@ -1287,6 +1298,8 @@
    "s_projects|projects|read",
    "s_projects|projects|write",
    "s_projects|roles|read",
+   "s_projects|rpc_artius_deadline_delete|write",
+   "s_projects|rpc_artius_deadline_edit|write",
    "s_projects|support|read",
    "s_push|db_accounts|read",
    "s_push|db_config|read",
@@ -1593,6 +1606,25 @@
      "update": "chỉ server",
      "delete": "chỉ server"
     }
+   },
+   "artius_deadline_rev": {
+    "cols": [
+     "changed_at",
+     "changed_by",
+     "changed_by_name",
+     "id",
+     "new_date",
+     "old_date",
+     "phase_id",
+     "project_id",
+     "reason"
+    ],
+    "access": {
+     "select": "điều kiện riêng",
+     "insert": "chỉ server",
+     "update": "chỉ server",
+     "delete": "chỉ server"
+    }
    }
   },
   "fns": {
@@ -1675,6 +1707,16 @@
     "args": "",
     "definer": true,
     "file": "supabase/v12_25_truongphong_dashboard.sql"
+   },
+   "artius_deadline_edit": {
+    "args": "p_id bigint, p_old date, p_new date, p_reason text",
+    "definer": true,
+    "file": "supabase/v13_84b_sua_xoa_lich_su.sql"
+   },
+   "artius_deadline_delete": {
+    "args": "p_id bigint",
+    "definer": true,
+    "file": "supabase/v13_84b_sua_xoa_lich_su.sql"
    },
    "artius_role_on": {
     "args": "emp jsonb, d date",
@@ -1810,6 +1852,11 @@
     "args": "p_id bigint",
     "definer": true,
     "file": "supabase/v13_82_cap_bac.sql"
+   },
+   "artius_deadline_log": {
+    "args": "p_project text, p_phase text, p_old date, p_new date, p_reason text",
+    "definer": true,
+    "file": "supabase/v13_84_han_giai_doan.sql"
    }
   },
   "cfg": [
@@ -1842,6 +1889,14 @@
     "sev": "md",
     "t": "Bảng artius_accounts lưu password"
    },
+   "K10:rpc_artius_deadline_edit": {
+    "sev": "md",
+    "t": "Khối mới chưa có trong bản thiết kế: deadline_edit (hàm SQL)"
+   },
+   "K10:rpc_artius_deadline_delete": {
+    "sev": "md",
+    "t": "Khối mới chưa có trong bản thiết kế: deadline_delete (hàm SQL)"
+   },
    "K13:support": {
     "sev": "md",
     "t": "cfg.support được ghi từ 2 nơi"
@@ -1865,6 +1920,10 @@
    "K13:artius_ts": {
     "sev": "lo",
     "t": "Bảng artius_ts được ghi từ 5 nơi"
+   },
+   "K13:artius_deadline_rev": {
+    "sev": "lo",
+    "t": "Bảng artius_deadline_rev được ghi từ 3 nơi"
    },
    "K14:artius_usage_json": {
     "sev": "lo",

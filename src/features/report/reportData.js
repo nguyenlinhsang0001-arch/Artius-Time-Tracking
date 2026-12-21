@@ -14,7 +14,7 @@ import {
 } from "../../core/domain.jsx";
 import { projectQuota } from "../../core/quota.js";
 import { deadlineOf, forecastToDeadline, phaseTime } from "../../core/schedule.js";
-import { joinYears, normalizeYear, slotIndexOf } from "../planning/planCalc.js";
+import { firstPlanMonday, joinYears, mondaysInSlot, normalizeYear, slotIndexOf } from "../planning/planCalc.js";
 import { loadPlan } from "../planning/planStore.js";
 import { loadDeadlineRevs } from "../deadlineStore.js";
 
@@ -44,9 +44,10 @@ export async function fetchReportSource(project, cfg) {
   // kế hoạch: các năm có giờ (đọc lỗi / chưa có bảng → không có kế hoạch, báo cáo vẫn ra)
   let plan = null, y0 = null, y1 = null;
   if (sent.length) {
-    y0 = parseD(sent[0].ngay).getFullYear(); y1 = parseD(sent[sent.length - 1].ngay).getFullYear();
+    // v13.85: đọc thêm năm trước năm chấm đầu tiên (kế hoạch có thể bắt đầu sớm hơn) và tới năm hiện tại
+    y0 = parseD(sent[0].ngay).getFullYear() - 1; y1 = Math.max(parseD(sent[sent.length - 1].ngay).getFullYear(), new Date().getFullYear());
     const ys = []; for (let y = y0; y <= y1; y++) ys.push(y);
-    try { plan = joinYears(await Promise.all(ys.map((y) => loadPlan(y).then((r) => normalizeYear(r, y))))); } catch { plan = null; }
+    try { plan = joinYears(await Promise.all(ys.map((y) => loadPlan(y).then((r) => normalizeYear(r, y)).catch((e) => { if (y === y0) return {}; throw e; })))); } catch { plan = null; }
   }
   return { sent, unsent, revs, plan, y0, y1, std: weeklyTarget(cfg.hours) || 44 };
 }
@@ -92,10 +93,15 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
   const focus = (scope ? inScope : phases.filter((p) => p.open && (p.budget || p.used))).sort((a, b) => b.used - a.used)[0] || inScope[0] || null;
 
   /* tuần */
-  const allWeeks = [];
+  /* v13.85: tuần bắt đầu từ CỘT KẾ HOẠCH ĐẦU TIÊN của dự án nếu sớm hơn tuần chấm đầu tiên (để không bỏ sót kế hoạch);
+     dữ liệu còn mới (≤ 8 tuần) thì kéo tới tuần này. actWeeks = chỉ khoảng có giờ chấm (dùng cho trang 2). */
+  const allWeeks = [], actWeeks = [];
   if (rows.length) {
-    const end = mondayOf(parseD(rows[rows.length - 1].ngay));
-    for (let m = mondayOf(parseD(rows[0].ngay)); m <= end && allWeeks.length < 520; m = addDays(m, 7)) allWeeks.push(fmt(m));
+    const a0 = mondayOf(parseD(rows[0].ngay)), end0 = mondayOf(parseD(rows[rows.length - 1].ngay));
+    for (let m = a0; m <= end0 && actWeeks.length < 520; m = addDays(m, 7)) actWeeks.push(fmt(m));
+    const fp = src.plan && src.y0 != null ? firstPlanMonday(src.plan, project.id, src.y0) : null;
+    const tm = parseD(thisMon), end = (tm - end0) / 864e5 <= 56 && end0 < tm ? tm : end0;
+    for (let m = fp && fp < a0 ? fp : a0; m <= end && allWeeks.length < 520; m = addDays(m, 7)) allWeeks.push(fmt(m));
   }
   const shownWeeks = allWeeks.slice(-MAX_WEEKS);
   const earlier = allWeeks.length > MAX_WEEKS;
@@ -110,9 +116,9 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
   if (rows.length) {
     const d0 = parseD(rows[0].ngay), d1 = parseD(rows[rows.length - 1].ngay);
     const mI = (d) => d.getFullYear() * 12 + d.getMonth(), qI = (d) => d.getFullYear() * 4 + Math.floor(d.getMonth() / 3);
-    if (allWeeks.length <= 12) {
-      per.labels = allWeeks.map((w) => `${w.slice(8, 10)}/${w.slice(5, 7)}`);
-      perOf = (s) => Math.max(0, allWeeks.indexOf(fmt(mondayOf(parseD(s)))));
+    if (actWeeks.length <= 12) {
+      per.labels = actWeeks.map((w) => `${w.slice(8, 10)}/${w.slice(5, 7)}`);
+      perOf = (s) => Math.max(0, actWeeks.indexOf(fmt(mondayOf(parseD(s)))));
     } else if (mI(d1) - mI(d0) + 1 <= 24) {
       const a = mI(d0); Object.assign(per, { grain: "month", unit: "tháng" });
       for (let i = a; i <= mI(d1); i++) { per.labels.push(`${String((i % 12) + 1).padStart(2, "0")}/${yy(Math.floor(i / 12))}`); if (i > a && i % 12 === 0) per.breaks.push(i - a); }
@@ -133,8 +139,9 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
     for (const w of allWeeks) {
       const i = slotIndexOf(src.y0, parseD(w), src.y1 - src.y0 + 1);
       if (i < 0) continue;
+      const share = mondaysInSlot(parseD(w));   // thứ Hai thứ 5: chia đôi kế hoạch cột 4, không tính trùng
       for (const [rid, arr] of Object.entries(byRole)) {
-        const h = (Number(arr?.[i]) || 0) * src.std;
+        const h = ((Number(arr?.[i]) || 0) * src.std) / share;
         if (!h) continue;
         hasPlan = true; add(planWeek, w, h);
         if (w < thisMon) add(planTeam, parentRole(pm, rid), h);

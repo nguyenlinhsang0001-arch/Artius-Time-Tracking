@@ -1,6 +1,13 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.84
+   ARTIUS — Quản lý giờ công theo dự án · v13.85
+   Mới ở v13.85 — SỬA CÁCH CỘNG GIỜ KẾ HOẠCH khi so với thực tế ("chỉ Admin thấy tab Tài khoản" dời sang v13.86).
+     · Trước đây chỉ cộng kế hoạch từ tuần chấm công đầu tiên → bỏ sót các cột kế hoạch trước đó (vd 26076: T10 tuần 1–3, 825 h);
+       và thứ Hai thứ 5 của tháng trỏ lại cột 4 → kế hoạch cột 4 bị cộng 2 lần.
+     · Nay: tính từ CỘT KẾ HOẠCH ĐẦU TIÊN của dự án (hoặc tuần chấm đầu tiên, cái nào sớm hơn) tới tuần đã qua gần nhất; cột 4 có 2 thứ Hai
+       thì chia đôi kế hoạch cho 2 tuần (tổng tháng = đúng tổng 4 cột lưới). Hàm chung: planning/planCalc.js (planHoursOfWeek, firstPlanMonday).
+     · Áp dụng: biểu đồ tuần của dự án ở Dashboard (dòng tổng kết tính cả dự án, không chỉ 16 tuần đang vẽ) và báo cáo PDF / Excel
+       (mục 1, KPI "So với kế hoạch", nhận định). Tab Kế hoạch › So với thực tế giữ nguyên cách tính riêng.
    Mới ở v13.84 — BÁO CÁO PDF TỪNG DỰ ÁN + Quản lý dự án & hạn giai đoạn (bước 7/11; "chỉ Admin thấy tab Tài khoản" dời sang v13.85).
      · Dashboard › Tiến độ dự án › khung chi tiết giai đoạn › nút "PDF" (chỉ Admin / BOD): chọn Cả dự án / chỉ giai đoạn đang xem →
        hộp thoại In → "Lưu dưới dạng PDF". 3 trang A4 ngang (features/report/): 1 Tổng quan (số chính, tuần thực tế vs kế hoạch,

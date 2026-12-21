@@ -2,22 +2,24 @@
    · Cột = giờ đã gửi của cả dự án trong tuần, chồng màu theo giai đoạn (giai đoạn đang xem đậm, giai đoạn khác nhạt).
    · Đường nét đứt = giờ kế hoạch của tuần đó = số người kế hoạch (cộng mọi vai trò của dự án) × giờ chuẩn một tuần.
    · Kế hoạch đọc từ lưới Kế hoạch (chỉ đọc). Không đọc được / dự án chưa có kế hoạch → chỉ vẽ cột và ghi rõ, không báo lỗi.
-   · Tuần chưa qua hết thì không đưa vào dòng tổng kết "thực tế so với kế hoạch". */
+   · Tuần chưa qua hết thì không đưa vào dòng tổng kết "thực tế so với kế hoạch".
+   · v13.85: tổng kết tính từ CỘT KẾ HOẠCH ĐẦU TIÊN của dự án (kể cả trước tuần chấm công đầu tiên) tới tuần đã qua gần nhất,
+     không chỉ 16 tuần đang vẽ; thứ Hai thứ 5 của tháng chia đôi kế hoạch cột 4 với thứ Hai trước nó (planCalc.planHoursOfWeek). */
 import React, { useEffect, useMemo, useState } from "react";
 import { addDays, fmt, mondayOf, parseD, weeklyTarget } from "../../core/date.jsx";
 import { PHASES, fmtH, phaseColor } from "../../core/domain.jsx";
 import { isLight } from "../../core/theme.jsx";
-import { joinYears, normalizeYear, slotIndexOf } from "../planning/planCalc.js";
+import { firstPlanMonday, joinYears, normalizeYear, planHoursOfWeek } from "../planning/planCalc.js";
 import { loadPlan } from "../planning/planStore.js";
 
 export const WEEKS_SHOWN = 16;
 const cache = new Map();   // năm -> { at, p: Promise } ; giữ 60 giây để mở nhiều dự án liên tiếp không hỏi lại
-const planOfYear = (y) => {
+const planOfYear = (y, soft = false) => {
   const c = cache.get(y);
-  if (c && Date.now() - c.at < 60000) return c.p;
+  if (c && Date.now() - c.at < 60000) return soft ? c.p.catch(() => ({})) : c.p;
   const p = loadPlan(y).then((r) => normalizeYear(r, y)).catch((e) => { cache.delete(y); throw e; });
   cache.set(y, { at: Date.now(), p });
-  return p;
+  return soft ? p.catch(() => ({})) : p;
 };
 const ddmm = (d) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
 
@@ -25,47 +27,48 @@ const ddmm = (d) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth
 export function ProjectWeekChart({ projectId, byWeek, selPhase, hoursCfg, isOpen }) {
   const std = weeklyTarget(hoursCfg) || 44;
   const thisMon = fmt(mondayOf(new Date()));
-  const weeks = useMemo(() => {
-    const ks = Object.keys(byWeek || {}).sort();
-    if (!ks.length) return [];
-    const lastD = parseD(ks[ks.length - 1]);
-    const near = (parseD(thisMon) - lastD) / 864e5 <= 56;
-    const end = isOpen && near && ks[ks.length - 1] < thisMon ? parseD(thisMon) : lastD;
-    const out = [];
-    for (let m = parseD(ks[0]); m <= end; m = addDays(m, 7)) out.push(fmt(m));
-    return out.slice(-WEEKS_SHOWN);
-  }, [byWeek, thisMon, isOpen]);
-
-  const y0 = weeks.length ? parseD(weeks[0]).getFullYear() : null;
-  const y1 = weeks.length ? parseD(weeks[weeks.length - 1]).getFullYear() : null;
+  /* v13.85 — kế hoạch đọc thêm năm trước năm chấm công đầu tiên (kế hoạch có thể bắt đầu sớm hơn) */
+  const ks = useMemo(() => Object.keys(byWeek || {}).sort(), [byWeek]);
+  const y0 = ks.length ? parseD(ks[0]).getFullYear() - 1 : null;
+  const y1 = ks.length ? Math.max(parseD(ks[ks.length - 1]).getFullYear(), new Date().getFullYear()) : null;
   const [plan, setPlan] = useState(undefined);   // undefined = đang tải · null = không đọc được · object = lưới
   useEffect(() => {
     if (y0 == null) return undefined;
     let alive = true; setPlan(undefined);
     const ys = []; for (let y = y0; y <= y1; y++) ys.push(y);
-    Promise.all(ys.map(planOfYear))
+    Promise.all(ys.map((y) => planOfYear(y, y === y0)))   // năm trước: không có lưới cũng không sao
       .then((parts) => alive && setPlan(joinYears(parts)))
       .catch(() => alive && setPlan(null));
     return () => { alive = false; };
   }, [y0, y1]);
 
-  const rows = useMemo(() => weeks.map((mon) => {
+  /* mọi tuần từ cột kế hoạch đầu tiên (hoặc tuần chấm đầu tiên, cái nào sớm hơn) tới tuần chấm cuối / tuần này */
+  const weeks = useMemo(() => {
+    if (!ks.length) return [];
+    const lastD = parseD(ks[ks.length - 1]);
+    const near = (parseD(thisMon) - lastD) / 864e5 <= 56;
+    const end = isOpen && near && ks[ks.length - 1] < thisMon ? parseD(thisMon) : lastD;
+    const fp = plan ? firstPlanMonday(plan, projectId, y0) : null;
+    const start = fp && fp < parseD(ks[0]) ? fp : parseD(ks[0]);
+    const out = [];
+    for (let m = start; m <= end; m = addDays(m, 7)) out.push(fmt(m));
+    return out;
+  }, [ks, thisMon, isOpen, plan, projectId, y0]);
+
+  const all = useMemo(() => weeks.map((mon) => {
     const ph = byWeek[mon] || {};
     const h = Object.values(ph).reduce((a, v) => a + v, 0);
-    let kh = null;
-    if (plan) {
-      const i = slotIndexOf(y0, parseD(mon), y1 - y0 + 1);
-      if (i >= 0) kh = Object.values(plan[projectId] || {}).reduce((a, arr) => a + (Number(arr?.[i]) || 0), 0) * std;
-    }
+    const kh = plan ? planHoursOfWeek(plan, projectId, y0, y1 - y0 + 1, parseD(mon), std) : null;
     return { mon, ph, h, kh, past: mon < thisMon };
   }), [weeks, byWeek, plan, projectId, std, y0, y1, thisMon]);
+  const rows = all.slice(-WEEKS_SHOWN);   // vẽ 16 tuần gần nhất; dòng tổng kết tính CẢ dự án
 
   if (!weeks.length) return null;
-  const hasPlan = rows.some((r) => r.kh > 0);
+  const hasPlan = all.some((r) => r.kh > 0);
   const W = 520, H = 150, padX = 28, n = rows.length, bw = (W - padX * 2) / n;
   const max = Math.max(1, ...rows.map((r) => Math.max(r.h, r.kh || 0))) * 1.15;
   const ax = isLight() ? "#475569" : "#94a3b8", lab = "#64748b", PLAN = isLight() ? "#0284c7" : "#38bdf8";
-  const done = rows.filter((r) => r.past && r.kh != null);
+  const done = all.filter((r) => r.past && r.kh != null);
   const sumH = done.reduce((a, r) => a + r.h, 0), sumK = done.reduce((a, r) => a + r.kh, 0);
   const diff = sumH - sumK;
   const ids = PHASES.filter((p) => p.active !== false).map((p) => p.id);
@@ -114,7 +117,7 @@ export function ProjectWeekChart({ projectId, byWeek, selPhase, hoursCfg, isOpen
         : !hasPlan ? <div className="mt-1 text-[11.5px] text-slate-600">Dự án chưa có kế hoạch trong các tuần này — chỉ hiện giờ thực tế.</div>
         : done.length > 0 && (
           <div className={`mt-1.5 text-[12px] ${Math.abs(diff) < 0.5 ? "text-slate-300" : diff > 0 ? "text-rose-300" : "text-teal-300"}`}>
-            {done.length} tuần đã qua: thực tế <b>{fmtH(sumH)} h</b> / kế hoạch <b>{fmtH(sumK)} h</b>{" "}
+            {all.length > rows.length ? "Cả dự án · " : ""}{done.length} tuần đã qua: thực tế <b>{fmtH(sumH)} h</b> / kế hoạch <b>{fmtH(sumK)} h</b>{" "}
             ({Math.abs(diff) < 0.5 ? "đúng kế hoạch" : <>{diff > 0 ? "+" : "−"}{fmtH(Math.abs(diff))} h</>})
           </div>)}
     </div>
