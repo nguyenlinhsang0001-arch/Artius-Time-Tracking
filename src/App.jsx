@@ -10,6 +10,8 @@
        Ngày bắt đầu = ngày chấm đầu tiên của giai đoạn. Mỗi lần đặt / đổi / bỏ hạn ghi vào artius_deadline_rev (supabase/v13_84_han_giai_doan.sql,
        Admin ghi; chưa chạy SQL thì hạn vẫn lưu, chỉ không có lịch sử). Luật tính hạn / % thời gian / dự báo: core/schedule.js.
      · Khung chi tiết giai đoạn: "+ N tác vụ khác" / "+ N người khác" bấm để mở hết danh sách.
+     · (bổ sung tại chỗ) Báo cáo: trang 1 dãn đều các mục 1–5 cho vừa khít A4 (không đổi cỡ chữ); trang 2 mục 7–9 tự co chữ (tối thiểu 80%) để vừa 1 trang A4
+       (PDF: zoom đo lúc in; Excel: vừa 1 trang); bỏ mã vai trò, "N người", chức danh và tiêu đề cột Hạng / Nhóm tác vụ theo bản duyệt.
      · (bổ sung tại chỗ) Tên file + chân trang báo cáo: <mã dự án>_PSR_<tên dự án không dấu>_dd-mm-yyyy; đầu trang "BÁO CÁO TÌNH TRẠNG DỰ ÁN";
        tiêu đề mục có nền xám + gạch teal để tách khỏi nội dung; bỏ phần phụ ở tiêu đề mục 7 và 10.
      · (bổ sung tại chỗ) Số mục chính 1–10 của báo cáo: vòng tròn teal đặc, chữ trắng (PDF; ô rộng ra cho số 10–99); Excel dùng ❶–❿.

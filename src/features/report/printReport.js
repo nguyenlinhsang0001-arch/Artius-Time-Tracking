@@ -4,7 +4,7 @@ export function printHtml({ html, title }) {
   return new Promise((resolve, reject) => {
     const fr = document.createElement("iframe");
     fr.setAttribute("aria-hidden", "true");
-    fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    fr.style.cssText = "position:fixed;left:-12000px;top:0;width:1039px;height:800px;border:0";   // rộng bằng vùng in A4 ngang (275 mm) để đo chữ co vừa trang
     document.body.appendChild(fr);
     const done = () => { setTimeout(() => fr.remove(), 500); };
     try {

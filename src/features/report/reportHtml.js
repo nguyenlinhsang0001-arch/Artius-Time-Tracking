@@ -95,6 +95,8 @@ const CSS = (footL) => `
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;color:#0f172a;font-size:10.5px;line-height:1.42;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 section.pg{break-after:page} section.pg:last-child{break-after:auto}
+section.p1{min-height:187mm;display:flex;flex-direction:column} section.p1 .two{flex:1} section.p1 .two>div{display:flex;flex-direction:column;justify-content:space-between}
+.fit{zoom:1}
 h2{font-size:12.5px;margin:0 0 6px;padding:4px 8px 4px 6px;letter-spacing:.02em;break-after:avoid;display:flex;align-items:center;gap:7px;background:#f1f5f9;border-radius:6px;border-bottom:2px solid #0f766e}
 h2 .k{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#0f766e;color:#fff;font-size:10px;font-weight:700;line-height:1;letter-spacing:0}
 .muted{color:#64748b} .mono{font-variant-numeric:tabular-nums}
@@ -169,7 +171,7 @@ ${m.earlier ? `<div class="note">"Trước đó" = gộp các tuần trước ${
     trs.push(`<tr class="dept"><td>PHÒNG ${E(d.name.toUpperCase())}</td><td class="r">${d.teams.reduce((a, t) => a + t.mem.length, 0)}</td><td class="r mono">${f(d.h)}</td><td class="r mono">${pct(d.h, m.total)}</td>${m.hasPlan ? `<td class="r mono">${f(d.teams.reduce((a, t) => a + (t.plan || 0), 0))}</td><td class="r mono">${sgn(d.teams.reduce((a, t) => a + t.actualDone - (t.plan || 0), 0))}</td>` : ""}${showQ ? "<td></td>" : ""}<td class="r mono">${f(d.ot)}</td></tr>`);
     d.teams.forEach((t) => {
       const sh = Math.round((t.h / (m.total || 1)) * 100), qo = t.quota != null && sh > t.quota;
-      trs.push(`<tr><td><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${t.color[0]};margin-right:5px"></span>${E(t.name)} <span class="muted">${E(t.id)}</span></td><td class="r mono">${t.mem.length}</td><td class="r mono"><b>${f(t.h)}</b></td><td class="r mono">${sh}%</td>
+      trs.push(`<tr><td><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${t.color[0]};margin-right:5px"></span>${E(t.name)}</td><td class="r mono">${t.mem.length}</td><td class="r mono"><b>${f(t.h)}</b></td><td class="r mono">${sh}%</td>
 ${m.hasPlan ? `<td class="r mono">${f(t.plan || 0)}</td><td class="r mono" style="color:${t.actualDone > (t.plan || 0) ? "#be123c" : "#0f766e"}">${sgn(t.actualDone - (t.plan || 0))}</td>` : ""}${showQ ? `<td class="r mono" style="color:${qo ? "#be123c" : "#0f172a"}">${t.quota != null ? `${t.quota}%${qo ? " ▲" : ""}` : "—"}</td>` : ""}<td class="r mono">${t.ot ? f(t.ot) : "—"}</td></tr>`);
     });
   });
@@ -192,11 +194,11 @@ function page2(m) {
     rows.push(`<tr class="dept"><td>PHÒNG ${E(d.name.toUpperCase())}</td>${d.teams.reduce((acc, t) => acc.map((v, i) => v + t.weeks[i]), Array(m.weekLabels.length).fill(0)).map((v) => `<td class="w" style="background:#0f172a;color:#fff">${f(v)}</td>`).join("")}<td class="r mono">${f(d.h)}</td><td class="r mono">${pct(d.h, m.total)}</td><td></td><td class="r mono">${f(d.ot)}</td><td></td></tr>`);
     d.teams.forEach((t) => {
       const [c, bg] = t.color;
-      rows.push(`<tr class="team"><td style="background:${bg};color:${c}">${E(t.name)} <span style="font-weight:400">· ${t.mem.length} người</span></td>${t.weeks.map((v) => `<td class="w" style="background:${bg};color:${c}">${v ? f(v) : "·"}</td>`).join("")}<td class="r mono" style="background:${bg}">${f(t.h)}</td><td class="r mono" style="background:${bg}">${pct(t.h, m.total)}</td><td style="background:${bg}"></td><td class="r mono" style="background:${bg}">${t.ot ? f(t.ot) : "—"}</td><td style="background:${bg}"></td></tr>`);
+      rows.push(`<tr class="team"><td style="background:${bg};color:${c}">${E(t.name)}</td>${t.weeks.map((v) => `<td class="w" style="background:${bg};color:${c}">${v ? f(v) : "·"}</td>`).join("")}<td class="r mono" style="background:${bg}">${f(t.h)}</td><td class="r mono" style="background:${bg}">${pct(t.h, m.total)}</td><td style="background:${bg}"></td><td class="r mono" style="background:${bg}">${t.ot ? f(t.ot) : "—"}</td><td style="background:${bg}"></td></tr>`);
       t.mem.forEach((p) => {
         const tt = Object.entries(p.tasks).filter(([k]) => k !== "__ot__").sort((a, b) => b[1] - a[1]).slice(0, 2)
           .map(([k, h]) => `${E(m.tasks.find((x) => x.id === k)?.name || "(tác vụ đã xoá)")} <span class="muted">${f(h)}</span>`).join(" · ");
-        rows.push(`<tr><td style="padding-left:14px;white-space:nowrap"><b>${E(p.name)}</b> <span class="muted" style="font-size:8.5px">${E(p.title)}</span></td>${p.weeks.map((v) => `<td class="w" style="${heat(v, vmax)}">${v ? f(v) : "·"}</td>`).join("")}
+        rows.push(`<tr><td style="padding-left:14px;white-space:nowrap"><b>${E(p.name)}</b></td>${p.weeks.map((v) => `<td class="w" style="${heat(v, vmax)}">${v ? f(v) : "·"}</td>`).join("")}
 <td class="r mono"><b>${f(p.h)}</b></td><td class="r mono">${pct(p.h, m.total)}</td><td class="r mono muted">${pct(p.h, t.h)}</td><td class="r mono">${p.ot ? f(p.ot) : "—"}</td><td style="font-size:9px;line-height:1.3">${tt}</td></tr>`);
       });
     });
@@ -229,8 +231,8 @@ function page3(m) {
   const band = byPerson ? m.teams.map((t) => `<th colspan="${t.mem.length}" class="c" style="background:${t.color[1]};color:${t.color[0]};border:1.5px solid #fff;border-bottom:0">${E(t.id)}</th>`).join("") : "";
   const names = cols.map((c) => `<th class="c" style="letter-spacing:0;text-transform:none;font-size:8.5px;color:#334155${byPerson ? "" : `;background:${m.teams.find((t) => t.id === c.key).color[1]}`}">${E(byPerson ? sn.get(c.key) : c.key)}</th>`).join("");
   const head = byPerson
-    ? `<tr><th rowspan="2" class="c" style="width:30px">Hạng</th><th rowspan="2">Nhóm tác vụ › Tác vụ</th>${band}<th rowspan="2" class="r" style="width:46px">Tổng</th><th rowspan="2" class="r" style="width:40px">%</th><th rowspan="2" style="width:100px"></th></tr><tr>${names}</tr>`
-    : `<tr><th class="c" style="width:30px">Hạng</th><th>Nhóm tác vụ › Tác vụ</th>${names}<th class="r" style="width:46px">Tổng</th><th class="r" style="width:40px">%</th><th style="width:100px"></th></tr>`;
+    ? `<tr><th rowspan="2" class="c" style="width:30px"></th><th rowspan="2"></th>${band}<th rowspan="2" class="r" style="width:46px">Tổng</th><th rowspan="2" class="r" style="width:40px">%</th><th rowspan="2" style="width:100px"></th></tr><tr>${names}</tr>`
+    : `<tr><th class="c" style="width:30px"></th><th></th>${names}<th class="r" style="width:46px">Tổng</th><th class="r" style="width:40px">%</th><th style="width:100px"></th></tr>`;
   const vmax = Math.max(1, ...m.tasks.flatMap((t) => cols.map((c) => c.get(t.id))));
   const tmax = Math.max(1, ...m.tasks.map((t) => t.h));
   const rows = [];
@@ -256,12 +258,18 @@ export function prepareReport(m) {
   return m;
 }
 
+/* trang 2 (mục 7–9) co chữ để vừa khít 1 trang A4: zoom từ 1 xuống tối thiểu 0.8 (80%); chạy lúc tải và ngay trước khi in */
+const FIT_JS = `(function(){function fit(){var m=document.createElement('div');m.style.cssText='height:187mm;position:absolute;visibility:hidden;width:1px';document.body.appendChild(m);var A=m.offsetHeight;m.parentNode.removeChild(m);
+var bs=document.querySelectorAll('.fitbox');for(var k=0;k<bs.length;k++){var o=bs[k],f=o.firstElementChild,z=1;f.style.zoom=1;
+for(var i=0;i<5;i++){var h=o.offsetHeight;if(h<=A)break;if(z<=0.8)break;z=Math.max(0.8,z*A/h*0.99);f.style.zoom=z;}}}
+fit();window.addEventListener('beforeprint',fit);})();`;
+
 export function reportHtml(m) {
   prepareReport(m);
   const title = reportFileName(m);
   const footL = title.replace(/["\\]/g, "");
   const body = m.total
-    ? `<section class="pg">${page1(m)}</section><section class="pg">${page2(m)}</section><section class="pg">${page3(m)}</section>`
+    ? `<section class="pg p1">${page1(m)}</section><section class="pg"><div class="fitbox"><div class="fit">${page2(m)}</div></div></section><section class="pg">${page3(m)}</section>`
     : `<section class="pg">${header(m, true)}<p class="muted">Chưa có giờ đã gửi trong phạm vi này.</p></section>`;
-  return { title, html: `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${E(title)}</title><style>${CSS(footL)}</style></head><body>${body}</body></html>` };
+  return { title, html: `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${E(title)}</title><style>${CSS(footL)}</style></head><body>${body}<script>${FIT_JS}</script></body></html>` };
 }

@@ -207,7 +207,7 @@ function sheet1(X, m) {
     for (const t of d.teams) {
       const sh = t.h / (m.total || 1), qo = t.quota != null && Math.round(sh * 100) > t.quota;
       c = RC;
-      g.put(q, c++, `■ ${t.name}  ${t.id}`, { ...TD(), font: { name: FONT, sz: 9, color: { rgb: hx(t.color[0]) } } });
+      g.put(q, c++, `■ ${t.name}`, { ...TD(), font: { name: FONT, sz: 9, color: { rgb: hx(t.color[0]) } } });
       g.put(q, c++, t.mem.length, TD({ h: "right" }), NUM);
       g.put(q, c++, r1(t.h), TD({ h: "right", b: true }), NUM);
       g.put(q, c++, sh, TD({ h: "right" }), PCT);
@@ -267,7 +267,7 @@ function sheet2(X, m) {
     r++;
     for (const t of d.teams) {
       const [c, bg] = t.color, TS = { bg, c, b: true };
-      g.put(r, 0, `${t.name} · ${t.mem.length} người`, st(TS));
+      g.put(r, 0, t.name, st(TS));
       t.weeks.forEach((v, i) => g.put(r, 1 + i, v ? r1(v) : "·", st({ ...TS, h: "center", bw: 1 }), v ? NUM : undefined));
       g.put(r, C.tot, r1(t.h), st({ ...TS, h: "right" }), NUM);
       g.put(r, C.pp, t.h / (m.total || 1), st({ ...TS, h: "right" }), PCT);
@@ -276,7 +276,7 @@ function sheet2(X, m) {
       g.put(r, C.tk, "", st(TS));
       r++;
       for (const p of t.mem) {
-        g.put(r, 0, `   ${p.name}  ·  ${p.title || ""}`, TD({ b: false }));
+        g.put(r, 0, `   ${p.name}`, TD({ b: false }));
         p.weeks.forEach((v, i) => {
           const a = v ? 0.08 + 0.82 * Math.min(1, v / vmax) : 0;
           g.put(r, 1 + i, v ? r1(v) : "·", st({ h: "center", bw: 1, bg: v ? blend(a) : null, c: !v ? "#cbd5e1" : a > 0.5 ? "#ffffff" : "#0f172a" }), v ? NUM : undefined);
@@ -349,8 +349,8 @@ function sheet3(X, m) {
     r++;
   }
   const hr = r;
-  g.put(r, 0, "Hạng", TH("center"));
-  g.put(r, 1, "Nhóm tác vụ › Tác vụ", TH());
+  g.put(r, 0, "", TH("center"));
+  g.put(r, 1, "", TH());
   cols.forEach((c, i) => {
     const s = TH("center"); s.font.color = { rgb: "334155" };
     if (!byPerson) s.fill = { patternType: "solid", fgColor: { rgb: hx(m.teams.find((t) => t.id === c.key).color[1]) } };
@@ -406,13 +406,13 @@ function sheet3(X, m) {
 /* ─── sửa XML sheet: in A4 ngang vừa bề ngang, ẩn lưới, cố định tiêu đề, chân trang ─── */
 const colName = (c) => { let s = ""; for (c += 1; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + ((c - 1) % 26)) + s; return s; };
 const xmlEsc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-function patchSheetXml(xml, { freeze, footer }) {
+function patchSheetXml(xml, { freeze, footer, fitH = 0 }) {
   let x = xml;
   if (!/<sheetPr[\s>/]/.test(x)) x = x.replace(/(<worksheet[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
   const pane = freeze ? `<pane xSplit="${freeze.col}" ySplit="${freeze.row}" topLeftCell="${colName(freeze.col)}${freeze.row + 1}" activePane="bottomRight" state="frozen"/><selection pane="bottomRight"/>` : "";
   const view = `<sheetViews><sheetView showGridLines="0" workbookViewId="0">${pane}</sheetView></sheetViews>`;
   x = /<sheetViews>[\s\S]*?<\/sheetViews>/.test(x) ? x.replace(/<sheetViews>[\s\S]*?<\/sheetViews>/, view) : x.replace(/(<dimension[^>]*\/>)/, `$1${view}`);
-  const setup = `<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8 ${xmlEsc(footer)}&amp;R&amp;8 Trang &amp;P / &amp;N</oddFooter></headerFooter>`;
+  const setup = `<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="${fitH}"/><headerFooter><oddFooter>&amp;L&amp;8 ${xmlEsc(footer)}&amp;R&amp;8 Trang &amp;P / &amp;N</oddFooter></headerFooter>`;
   x = /<pageMargins[^>]*\/>/.test(x) ? x.replace(/(<pageMargins[^>]*\/>)/, `$1${setup}`) : x.replace("</sheetData>", `</sheetData>${setup}`);
   return x;
 }
@@ -434,7 +434,7 @@ export async function buildReportXlsx(m) {
   const footer = reportFileName(m);
   sheets.forEach(([, s], i) => {
     const k = `xl/worksheets/sheet${i + 1}.xml`;
-    if (files[k]) files[k] = strToU8(patchSheetXml(strFromU8(files[k]), { freeze: s.freeze, footer }));
+    if (files[k]) files[k] = strToU8(patchSheetXml(strFromU8(files[k]), { freeze: s.freeze, footer, fitH: i < 2 ? 1 : 0 }));
   });
   return { name: `${reportFileName(m)}.xlsx`, bytes: zipSync(files, { level: 6 }) };
 }
