@@ -83,10 +83,6 @@ export function insights(m) {
   }
   const over = m.teams.filter((t) => t.quota != null && Math.round((t.h / m.total) * 100) > t.quota);
   if (over.length) out.push(`<b style="color:#be123c">Vượt định mức % ${m.scope}:</b> ${over.map((t) => `${E(t.id)} ${pct(t.h, m.total)} / ${t.quota}%`).join(" · ")}.`);
-  if (m.tasks.length > 10) {
-    const small = m.tasks.slice(10), sh = small.reduce((a, t) => a + t.h, 0);
-    out.push(`${small.length} tác vụ ngoài top 10 cộng lại ${f(sh)} h (${pct(sh, m.total)}), tác vụ lớn nhất trong số đó ${f(small[0].h)} h — xem đủ ở trang 3.`);
-  }
   if (m.ot) { const [lv] = otLevel((m.ot / m.total) * 100); out.push(`Tăng ca ${f(m.ot)} h (${pct(m.ot, m.total)} giờ) — ${lv} (bình thường 0–15%, trung bình 15–25%, cao &gt;25%).`); }
   return out;
 }
@@ -134,9 +130,7 @@ function header(m, big) {
 
 function page1(m) {
   const p = m.focus, today = m.thisToday;
-  const info = [m.client && `Khách hàng: <b style="color:#0f172a">${E(m.client)}</b>`, `Quản lý dự án: <b style="color:#0f172a">${m.pm ? E(m.pm) : "chưa gán"}</b>`,
-    m.unsentH ? `<span style="color:#b45309">${f(m.unsentH)} h của ${m.unsentPeople} người đã chấm nhưng chưa gửi — chưa tính</span>` : "Mọi giờ đã chấm đều đã gửi",
-    "Bộ phận tính theo vai trò tại ngày chấm"].filter(Boolean).join(" · ");
+  const info = m.unsentH ? `<span style="color:#b45309">${f(m.unsentH)} h của ${m.unsentPeople} người đã chấm nhưng chưa gửi — chưa tính</span>` : "";
   const used = m.scope ? p?.used || 0 : m.total, budget = m.budget, left = budget - used;
   const runOut = p && p.rate && p.budget && p.budget - p.used > 0 ? Math.round(((p.budget - p.used) / p.rate) * 7) : null;
   const fc = p?.fc;
@@ -158,16 +152,16 @@ ${m.hasPlan ? `<tr>${lab("Kế hoạch", "#0369a1")}${m.weekRows.plan.map((v) =>
 ${m.earlier ? `<div class="note">"Trước đó" = gộp các tuần trước ${m.weekLabels[1]}.</div>` : ""}</div>
 <div class="sec"><h2><span class="k">2</span>Nhận định chính</h2><ol class="ins" style="margin:0;padding-left:16px">${insights(m).slice(0, 7).map((x) => `<li>${x}</li>`).join("")}</ol></div>`;
   // phải: giai đoạn · phòng ban & bộ phận · tác vụ theo nhóm · lịch sử hạn
-  const phShown = m.phases.filter((x) => x.used || x.budget || x.deadline), phIdle = m.phases.filter((x) => !phShown.includes(x));
+  const phShown = m.phases.filter((x) => x.used || x.budget || x.deadline);
   const prow = phShown.map((x) => {
     const s = statusOf(x, today);
     const dl = x.deadline ? `${ddmmyyyy(x.deadline)}${x.open ? (x.deadline < today ? ` <span style="color:#be123c">(quá ${Math.round((new Date(today) - new Date(x.deadline)) / 864e5)} ngày)</span>` : "") : ""}` : "—";
     const tvh = x.pctTime != null && x.pctUsed != null ? `${Math.round(Math.min(100, Math.max(0, x.pctTime)))}% / ${Math.round(x.pctUsed)}%` : "—";
     return `<tr><td style="white-space:nowrap"><b>${x.id}</b> ${E(x.name)}${x.open ? ' <span class="muted" style="font-size:8.5px">· mở</span>' : ""}</td><td style="white-space:nowrap"><span class="pill" style="color:${s[1]};background:${s[2]};font-size:8px;padding:1px 7px">${s[0]}</span></td>
 <td style="width:22%">${x.budget ? bar(x.used / x.budget, s[1], 5) : ""}</td><td class="r mono">${x.budget || x.used ? `${f(x.used)}${x.budget ? ` / ${f(x.budget)} h` : " h"}` : "—"}</td><td class="r mono">${dl}</td><td class="r mono">${tvh}</td></tr>`;
-  }).join("") + (phIdle.length ? `<tr><td colspan="6" class="muted">${phIdle.map((x) => `${x.id} ${E(x.name)}`).join(" · ")}: chưa phát sinh giờ, chưa đặt dự kiến</td></tr>` : "");
+  }).join("") ;
   const phase = `<div class="sec"><h2><span class="k">3</span>Giai đoạn</h2><table class="g"><thead><tr><th>Giai đoạn</th><th>Trạng thái</th><th></th><th class="r">Đã dùng / dự kiến</th><th class="r">Hạn</th><th class="r">Thời gian / giờ</th></tr></thead>${prow}</table>
-<div class="note">Ngưỡng: dưới 80% bình thường · 80–100% sắp vượt · trên 100% vượt · quá hạn khi qua hạn mà giai đoạn còn mở. "Thời gian / giờ" = % thời gian đã qua (từ ngày chấm đầu tiên tới hạn) / % giờ đã dùng.</div></div>`;
+</div>`;
   const showQ = m.teams.some((t) => t.quota != null);
   const trs = [];
   m.depts.forEach((d) => {
@@ -178,19 +172,15 @@ ${m.earlier ? `<div class="note">"Trước đó" = gộp các tuần trước ${
 ${m.hasPlan ? `<td class="r mono">${f(t.plan || 0)}</td><td class="r mono" style="color:${t.actualDone > (t.plan || 0) ? "#be123c" : "#0f766e"}">${sgn(t.actualDone - (t.plan || 0))}</td>` : ""}${showQ ? `<td class="r mono" style="color:${qo ? "#be123c" : "#0f172a"}">${t.quota != null ? `${t.quota}%${qo ? " ▲" : ""}` : "—"}</td>` : ""}<td class="r mono">${t.ot ? f(t.ot) : "—"}</td></tr>`);
     });
   });
-  if (m.otherDepts.length) trs.push(`<tr><td colspan="9" style="color:#94a3b8">Phòng khác (${m.otherDepts.map((x) => E(x)).join(", ")}): chưa phát sinh giờ</td></tr>`);
-  const dept = `<div class="sec"><h2><span class="k">4</span>Phòng ban &amp; bộ phận</h2><table class="g"><thead><tr><th>Phòng ban › Bộ phận</th><th class="r">Người</th><th class="r">Giờ</th><th class="r">%</th>${m.hasPlan ? '<th class="r">K.hoạch</th><th class="r">Chênh</th>' : ""}${showQ ? '<th class="r">Đ.mức</th>' : ""}<th class="r">T.ca</th></tr></thead>${trs.join("")}</table>
-<div class="note">${m.hasPlan ? "Kế hoạch & chênh: các tuần đã qua, theo vai trò trong lưới Kế hoạch. " : ""}${showQ ? `▲ = bộ phận vượt định mức % của ${m.scope}. ` : !m.scope && m.inScope.some((x) => Object.keys(m.project.quota?.[x.id] || {}).length) ? "Định mức % xét theo từng giai đoạn — xuất báo cáo theo giai đoạn để xem. " : ""}Chi tiết từng người: trang 2.</div></div>`;
+  const dept = `<div class="sec"><h2><span class="k">4</span>Phòng ban &amp; bộ phận</h2><table class="g"><thead><tr><th>Phòng ban › Bộ phận</th><th class="r">Người</th><th class="r">Giờ</th><th class="r">%</th>${m.hasPlan ? '<th class="r">K.hoạch</th><th class="r">Chênh</th>' : ""}${showQ ? '<th class="r">Đ.mức</th>' : ""}<th class="r">T.ca</th></tr></thead>${trs.join("")}</table></div>`;
   const gmax = Math.max(1, ...m.groups.map((g) => g.h));
   const gShow = m.groups.slice(0, 7), gRest = m.groups.slice(7);
   const grows = gShow.map((g) => `<tr><td>${E(g.name)}</td><td class="r mono muted">${g.n} tác vụ</td><td style="width:30%">${bar(g.h / gmax, "#14b8a6", 5)}</td><td class="r mono"><b>${f(g.h)}</b></td><td class="r mono">${pct(g.h, m.total)}</td></tr>`).join("")
     + (gRest.length ? `<tr><td class="muted">${gRest.length} nhóm khác</td><td class="r mono muted">${gRest.reduce((a, g) => a + g.n, 0)} tác vụ</td><td></td><td class="r mono">${f(gRest.reduce((a, g) => a + g.h, 0))}</td><td></td></tr>` : "")
     + (m.ot ? `<tr><td>Tăng ca</td><td class="r mono muted">${m.bands.length} khung giờ</td><td style="width:30%">${bar(m.ot / gmax, "#94a3b8", 5)}</td><td class="r mono"><b>${f(m.ot)}</b></td><td class="r mono">${pct(m.ot, m.total)}</td></tr>` : "");
-  const top10 = m.tasks.slice(0, 10).reduce((a, t) => a + t.h, 0);
-  const tasks = `<div class="sec"><h2><span class="k">5</span>Tác vụ theo nhóm tác vụ · ${m.tasks.length} tác vụ</h2><table class="g">${grows}</table>
-<div class="note">${m.tasks.length > 10 ? `10 tác vụ lớn nhất ${f(top10)} h (${pct(top10, m.total)}) · ${m.tasks.length - 10} tác vụ còn lại ${f(m.total - m.ot - top10)} h (${pct(m.total - m.ot - top10, m.total)}). ` : ""}Đủ mọi tác vụ: trang 3. Nhóm tác vụ = trường "Nhóm" ở Thiết lập › Tác vụ.</div></div>`;
+  const tasks = `<div class="sec"><h2><span class="k">5</span>Tác vụ theo nhóm tác vụ · ${m.tasks.length} tác vụ</h2><table class="g">${grows}</table></div>`;
   const revs = Array.isArray(m.revs) && m.revs.length ? `<div class="sec"><h2><span class="k">6</span>Lịch sử đổi hạn (${m.revs.length} lần)</h2><table class="g">${m.revs.slice(0, 4).map((r) => `<tr><td class="mono muted" style="white-space:nowrap">${ddmmyyyy(String(r.at).slice(0, 10))}</td><td><b>${E(r.phaseId)}</b></td><td class="mono" style="white-space:nowrap">${r.oldDate ? ddmmyyyy(r.oldDate) : "—"} → ${r.newDate ? ddmmyyyy(r.newDate) : "bỏ hạn"}</td><td>${E(r.reason) || '<span class="muted">không ghi lý do</span>'}</td><td class="muted">${E(r.by)}</td></tr>`).join("")}</table>${m.revs.length > 4 ? `<div class="note">+ ${m.revs.length - 4} lần trước đó.</div>` : ""}</div>` : "";
-  return `${header(m, true)}<div class="muted" style="margin:-4px 0 7px">${info}</div>${kpi}<div class="two"><div>${left1}${revs}</div><div>${phase}${dept}${tasks}</div></div>`;
+  return `${header(m, true)}${info ? `<div class="muted" style="margin:-4px 0 7px">${info}</div>` : ""}${kpi}<div class="two"><div>${left1}${revs}</div><div>${phase}${dept}${tasks}</div></div>`;
 }
 
 function page2(m) {
@@ -210,8 +200,7 @@ function page2(m) {
       });
     });
   });
-  const tbl = `<table class="g"><thead><tr><th>Phòng ban › Bộ phận › Nhân sự</th>${head}<th class="r">Tổng</th><th class="r">% dự án</th><th class="r">% bộ phận</th><th class="r">Tăng ca</th><th style="width:200px">Tác vụ chính</th></tr></thead>${rows.join("")}</table>
-<div class="note">Ô càng đậm = càng nhiều giờ (cùng thang cho mọi người).${m.earlier ? ` Cột "Trước đó" gộp ${m.allWeeks.length - m.shownWeeks.length} tuần đầu.` : ""} Người đổi vai trò giữa chừng được tính vào bộ phận theo vai trò ở ngày chấm.</div>`;
+  const tbl = `<table class="g"><thead><tr><th>Phòng ban › Bộ phận › Nhân sự</th>${head}<th class="r">Tổng</th><th class="r">% dự án</th><th class="r">% bộ phận</th><th class="r">Tăng ca</th><th style="width:200px">Tác vụ chính</th></tr></thead>${rows.join("")}</table>`;
   let ot = "";
   if (m.ot) {
     const bandCols = m.bands.map((b) => `<th class="r" style="letter-spacing:0">${E(b.label)}</th>`).join("");
@@ -254,9 +243,7 @@ function page3(m) {
   }
   if (m.ot) rows.push(`<tr class="grp"><td></td><td>Tăng ca <span class="muted" style="font-weight:400">· mọi khung giờ</span></td>${cols.map((c) => { const v = byPerson ? m.people.find((p) => p.key === c.key).ot : m.teams.find((t) => t.id === c.key).ot; return `<td class="w mono">${v ? f(v) : "·"}</td>`; }).join("")}<td class="r mono">${f(m.ot)}</td><td class="r mono">${pct(m.ot, m.total)}</td><td></td></tr>`);
   rows.push(`<tr class="sum"><td></td><td>Tổng</td>${cols.map((c) => `<td class="w">${f(c.total)}</td>`).join("")}<td class="r mono">${f(m.total)}</td><td class="r mono">100%</td><td></td></tr>`);
-  const top10 = m.tasks.slice(0, 10).reduce((a, t) => a + t.h, 0);
-  return `${header(m, false)}<h2><span class="k">10</span>Đủ ${m.tasks.length} tác vụ × ${byPerson ? "nhân sự" : "bộ phận"} (giờ) — xếp theo nhóm tác vụ</h2><table class="g t">${`<thead>${head}</thead>`}${rows.join("")}
-<tr><td colspan="${cols.length + 5}" class="note" style="border:0;padding-top:4px">Hạng 1–10 (xanh) = 10 tác vụ lớn nhất${m.tasks.length > 10 ? `, ${pct(top10, m.total)} giờ · hạng 11–${m.tasks.length} (xám) = ${m.tasks.length - 10} tác vụ còn lại` : ""}. Tăng ca tách thành nhóm riêng (giống khung chi tiết ở Dashboard).${byPerson ? "" : ` Dự án có ${m.people.length} người nên cột là bộ phận; chi tiết từng người theo tuần ở trang 2.`}</td></tr></table>`;
+  return `${header(m, false)}<h2><span class="k">10</span>Đủ ${m.tasks.length} tác vụ × ${byPerson ? "nhân sự" : "bộ phận"} (giờ) — xếp theo nhóm tác vụ</h2><table class="g t">${`<thead>${head}</thead>`}${rows.join("")}</table>`;
 }
 
 /* bổ sung ngày, giờ xuất, màu bộ phận — dùng chung cho PDF và Excel (gọi nhiều lần không sao) */

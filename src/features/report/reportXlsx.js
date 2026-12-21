@@ -90,9 +90,7 @@ function sheet1(X, m) {
   const RC = LW + 2, RW = 8;                        // phải: bắt đầu sau một cột trống
   const W = RC + RW - 1;
   header(g, m, W, true);
-  const info = [m.client && `Khách hàng: ${m.client}`, `Quản lý dự án: ${m.pm || "chưa gán"}`,
-    m.unsentH ? `${r1(m.unsentH)} h của ${m.unsentPeople} người đã chấm nhưng chưa gửi — chưa tính` : "Mọi giờ đã chấm đều đã gửi", "Bộ phận tính theo vai trò tại ngày chấm"].filter(Boolean).join(" · ");
-  g.box(3, 0, 3, W, info, st({ c: m.unsentH ? "#b45309" : "#64748b" }));
+  if (m.unsentH) g.box(3, 0, 3, W, `${r1(m.unsentH)} h của ${m.unsentPeople} người đã chấm nhưng chưa gửi — chưa tính`, st({ c: "#b45309" }));
 
   /* 4 ô chỉ số */
   const used = m.scope ? p?.used || 0 : m.total, budget = m.budget;
@@ -164,7 +162,7 @@ function sheet1(X, m) {
   q = title(g, q, RC, W, "3", "Giai đoạn");
   ["Giai đoạn", "Trạng thái", "", "Đã dùng", "Dự kiến", "Hạn", "Thời gian", "Giờ"].forEach((h, i) => g.put(q, RC + i, h, TH(i >= 3 ? "right" : "left")));
   q++;
-  const phShown = m.phases.filter((x) => x.used || x.budget || x.deadline), phIdle = m.phases.filter((x) => !phShown.includes(x));
+  const phShown = m.phases.filter((x) => x.used || x.budget || x.deadline);
   for (const x of phShown) {
     const s = statusOf(x, today);
     g.put(q, RC, `${x.id} ${x.name}${x.open ? " · mở" : ""}`, TD({ b: false }));
@@ -179,9 +177,8 @@ function sheet1(X, m) {
     g.put(q, RC + 7, ok ? x.pctUsed / 100 : "—", TD({ h: "right" }), ok ? PCT : undefined);
     q++;
   }
-  if (phIdle.length) { g.box(q, RC, q, W, `${phIdle.map((x) => `${x.id} ${x.name}`).join(" · ")}: chưa phát sinh giờ, chưa đặt dự kiến`, TD({ c: "#64748b" })); q++; }
-  g.box(q, RC, q, W, 'Ngưỡng: dưới 80% bình thường · 80–100% sắp vượt · trên 100% vượt · quá hạn khi qua hạn mà giai đoạn còn mở. "Thời gian / giờ" = % thời gian đã qua (từ ngày chấm đầu tiên tới hạn) / % giờ đã dùng.', NOTE);
-  g.height(q, 24); q += 2;
+  q += 1;
+
 
   q = title(g, q, RC, W, "4", "Phòng ban & bộ phận");
   const showQ = m.teams.some((t) => t.quota != null);
@@ -218,10 +215,7 @@ function sheet1(X, m) {
       q++;
     }
   }
-  if (m.otherDepts.length) { g.box(q, RC, q, W, `Phòng khác (${m.otherDepts.join(", ")}): chưa phát sinh giờ`, TD({ c: "#94a3b8" })); q++; }
-  g.box(q, RC, q, W, `${m.hasPlan ? "Kế hoạch & chênh: các tuần đã qua, theo vai trò trong lưới Kế hoạch. " : ""}${showQ ? `▲ = bộ phận vượt định mức % của ${m.scope}. ` : ""}Chi tiết từng người: sheet 2.`, NOTE);
-  q += 2;
-
+  q += 1;
   q = title(g, q, RC, W, "5", `Tác vụ theo nhóm tác vụ · ${m.tasks.length} tác vụ`);
   const gmax = Math.max(1, ...m.groups.map((x) => x.h));
   const grow = (name, nTxt, h, frac, col) => {
@@ -236,9 +230,6 @@ function sheet1(X, m) {
   const gRest = m.groups.slice(7);
   if (gRest.length) grow(`${gRest.length} nhóm khác`, `${gRest.reduce((a, x) => a + x.n, 0)} tác vụ`, gRest.reduce((a, x) => a + x.h, 0), null, "#94a3b8");
   if (m.ot) grow("Tăng ca", `${m.bands.length} khung giờ`, m.ot, m.ot / gmax, "#94a3b8");
-  const top10 = m.tasks.slice(0, 10).reduce((a, t) => a + t.h, 0);
-  g.box(q, RC, q, W, `${m.tasks.length > 10 ? `10 tác vụ lớn nhất ${r1(top10)} h (${Math.round((top10 / (m.total || 1)) * 100)}%) · ${m.tasks.length - 10} tác vụ còn lại ${r1(m.total - m.ot - top10)} h. ` : ""}Đủ mọi tác vụ: sheet 3. Nhóm tác vụ = trường "Nhóm" ở Thiết lập › Tác vụ.`, NOTE);
-  g.height(q, 24);
 
   const widths = [13, ...Array(LW).fill(7.5), 2, 30, 13, 11, 9, 9, 17, 9, 8];
   return { ws: toSheet(X, g, widths), freeze: null };
@@ -296,7 +287,6 @@ function sheet2(X, m) {
       }
     }
   }
-  g.box(r, 0, r, W, `Ô càng đậm = càng nhiều giờ (cùng thang cho mọi người).${m.earlier ? ` Cột "Trước đó" gộp ${m.allWeeks.length - m.shownWeeks.length} tuần đầu.` : ""} Người đổi vai trò giữa chừng được tính vào bộ phận theo vai trò ở ngày chấm.`, NOTE);
   r += 2;
 
   if (m.ot) {
@@ -404,9 +394,6 @@ function sheet3(X, m) {
   g.put(r, CP, 1, { ...SUM, alignment: { horizontal: "right", vertical: "center" } }, PCT);
   g.put(r, CB, "", SUM);
   r++;
-  const top10 = m.tasks.slice(0, 10).reduce((a, t) => a + t.h, 0);
-  g.box(r, 0, r, W, `Hạng 1–10 (xanh) = 10 tác vụ lớn nhất${m.tasks.length > 10 ? `, ${Math.round((top10 / (m.total || 1)) * 100)}% giờ · hạng 11–${m.tasks.length} (xám) = ${m.tasks.length - 10} tác vụ còn lại` : ""}. Tăng ca tách thành nhóm riêng (giống khung chi tiết ở Dashboard).${byPerson ? "" : ` Dự án có ${m.people.length} người nên cột là bộ phận; chi tiết từng người theo tuần ở sheet 2.`}`, NOTE);
-  g.height(r, 24);
   const widths = [6, 44, ...cols.map(() => 8.5), 9, 7, 12];
   return { ws: toSheet(X, g, widths), freeze: { row: hr + 1, col: 2 } };
 }
