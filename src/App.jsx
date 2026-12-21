@@ -8,6 +8,8 @@
        thì chia đôi kế hoạch cho 2 tuần (tổng tháng = đúng tổng 4 cột lưới). Hàm chung: planning/planCalc.js (planHoursOfWeek, firstPlanMonday).
      · Áp dụng: biểu đồ tuần của dự án ở Dashboard (dòng tổng kết tính cả dự án, không chỉ 16 tuần đang vẽ) và báo cáo PDF / Excel
        (mục 1, KPI "So với kế hoạch", nhận định). Tab Kế hoạch › So với thực tế giữ nguyên cách tính riêng.
+     · (bổ sung tại chỗ) Báo cáo trang 2: mục 7 (cột chồng) và mục 8 (bảng nhân sự) dùng CHUNG một bảng → cột biểu đồ thẳng hàng cột kỳ;
+       ô heatmap tô theo màu bộ phận; cột Tổng của từng người có thanh giờ (phần đậm = tăng ca).
    Mới ở v13.84 — BÁO CÁO PDF TỪNG DỰ ÁN + Quản lý dự án & hạn giai đoạn (bước 7/11; "chỉ Admin thấy tab Tài khoản" dời sang v13.85).
      · Dashboard › Tiến độ dự án › khung chi tiết giai đoạn › nút "PDF" (chỉ Admin / BOD): chọn Cả dự án / chỉ giai đoạn đang xem →
        hộp thoại In → "Lưu dưới dạng PDF". 3 trang A4 ngang (features/report/): 1 Tổng quan (số chính, tuần thực tế vs kế hoạch,

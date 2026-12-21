@@ -188,31 +188,28 @@ ${m.hasPlan ? `<td class="r mono">${f(t.plan || 0)}</td><td class="r mono" style
   return `${header(m, true)}${info ? `<div class="muted" style="margin:-4px 0 7px">${info}</div>` : ""}${kpi}<div class="two"><div>${left1}${revs}</div><div>${phase}${dept}${tasks}</div></div>`;
 }
 
-/* mục 7 — cột chồng giờ mỗi kỳ, chia màu theo bộ phận (kỳ = tuần / tháng / quý tuỳ độ dài dự án) */
-function svgPer(m) {
-  const L = m.per.labels, n = L.length || 1, W = 1000, H = 178, X0 = 38, T = 16, PH = 132, cw = (W - X0 - 6) / n, bw = Math.min(cw * 0.66, 44);
-  const tot = L.map((_, i) => m.teams.reduce((a, t) => a + t.per[i], 0)), mx = Math.max(1, ...tot);
-  const step = Math.pow(10, Math.floor(Math.log10(mx))), nice = Math.ceil(mx / step) * step, sc = PH / nice;
-  let g = [0, nice / 2, nice].map((v) => `<line x1="${X0}" x2="${W}" y1="${(T + PH - v * sc).toFixed(1)}" y2="${(T + PH - v * sc).toFixed(1)}" stroke="${v ? "#e2e8f0" : "#94a3b8"}" stroke-width="1"/><text x="${X0 - 5}" y="${(T + PH - v * sc + 3).toFixed(1)}" text-anchor="end" font-size="9" fill="#64748b">${f(v)}</text>`).join("");
-  g += m.per.breaks.map((i) => `<line x1="${(X0 + i * cw).toFixed(1)}" x2="${(X0 + i * cw).toFixed(1)}" y1="${T - 6}" y2="${T + PH + 14}" stroke="#94a3b8" stroke-dasharray="3 3"/>`).join("");
-  const every = Math.max(1, Math.ceil(30 / cw)), showV = cw >= 24;
-  L.forEach((lab, i) => {
-    const x = X0 + i * cw + (cw - bw) / 2; let y = T + PH;
-    for (const t of [...m.teams].reverse()) { const h = t.per[i] * sc; if (h > 0) { g += `<rect x="${x.toFixed(1)}" y="${(y - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(h - 1, 0.6).toFixed(1)}" fill="${t.color[0]}"/>`; y -= h; } }
-    if (showV && tot[i]) g += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="#0f172a">${f(tot[i])}</text>`;
-    if (i % every === 0) g += `<text x="${(x + bw / 2).toFixed(1)}" y="${T + PH + 12}" text-anchor="middle" font-size="9" fill="#64748b">${E(lab)}</text>`;
-  });
-  const leg = m.teams.map((t) => `<span style="display:inline-flex;align-items:center;gap:4px;margin-right:12px"><span style="width:9px;height:9px;border-radius:2px;background:${t.color[0]}"></span>${E(t.name)} <span class="muted mono">${f(t.h)} h</span></span>`).join("");
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${g}</svg><div style="font-size:9px;margin-top:2px">${leg}</div>`;
-}
+/* màu bộ phận với độ đậm a (0…1) — ô heatmap mục 8 tô theo màu bộ phận của dòng */
+const tint = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a.toFixed(2)})`; };
 
+/* trang 2 = MỘT bảng chung cột kỳ cho cả mục 7 (cột chồng giờ theo bộ phận) và mục 8 (nhân sự theo kỳ)
+   → mỗi cột biểu đồ thẳng hàng đúng cột kỳ của bảng. Kỳ = tuần / tháng / quý tuỳ độ dài dự án. */
 function page2(m) {
   const L = m.per.labels, n = L.length, U = m.per.unit, showN = n <= 16, brk = new Set(m.per.breaks);
   const vmax = Math.max(1, ...m.people.flatMap((p) => p.per)), hmax = Math.max(1, ...m.people.map((p) => p.h));
   const bl = (i) => (brk.has(i) ? "border-left:1.5px dashed #94a3b8;" : "");
-  /* nhiều cột (không ghi số): nhãn rút gọn "01" / "Q1", chỉ cột đầu và đầu mỗi năm ghi đủ năm → bảng không tràn ngang */
   const lab = (w, i) => (showN || i === 0 || brk.has(i) ? w : w.slice(0, 2));
-  const head = L.map((w, i) => `<th class="c" style="${bl(i)}letter-spacing:0;padding:3px 1px;${showN ? "" : "font-size:7.5px"}">${E(lab(w, i))}</th>`).join("");
+  const NR = 5;   // số cột sau các cột kỳ: Tổng · % dự án · % bộ phận · Tăng ca · Tác vụ chính
+  /* mục 7: cột chồng trong từng ô kỳ */
+  const tot = L.map((_, i) => m.teams.reduce((a, t) => a + t.per[i], 0)), tmx = Math.max(1, ...tot), BH = 140;
+  const bars = L.map((_, i) => {
+    const segs = m.teams.filter((t) => t.per[i] > 0)   // column-reverse: bộ phận nhiều giờ nhất nằm dưới cùng
+      .map((t) => `<div style="height:${((t.per[i] / tmx) * BH).toFixed(1)}px;background:${t.color[0]};border-top:1px solid #fff"></div>`).join("");
+    return `<td style="${bl(i)}vertical-align:bottom;padding:0 ${showN ? 5 : 1}px;border-bottom:1.2px solid #94a3b8">
+${showN && tot[i] ? `<div style="text-align:center;font-size:9px;font-weight:700;margin-bottom:1px">${f(tot[i])}</div>` : ""}<div style="display:flex;flex-direction:column-reverse">${segs}</div></td>`;
+  }).join("");
+  const leg = m.teams.map((t) => `<div style="display:flex;align-items:center;gap:5px;margin-top:2px"><span style="width:9px;height:9px;border-radius:2px;background:${t.color[0]}"></span>${E(t.name)} <span class="muted mono">${f(t.h)} h · ${pct(t.h, m.total)}</span></div>`).join("");
+  const chartRow = `<tr class="ch"><td style="vertical-align:bottom;font-size:9px;color:#64748b;border-bottom:1.2px solid #94a3b8">Giờ / ${U}${showN ? "" : `<div>cao nhất ${f(tmx)} h</div>`}</td>${bars}<td colspan="${NR}" style="vertical-align:bottom;padding-left:14px;font-size:9px">${leg}</td></tr>`;
+  const head = `<tr><th></th>${L.map((w, i) => `<th class="c" style="${bl(i)}letter-spacing:0;padding:3px 1px;${showN ? "" : "font-size:7.5px"}">${E(lab(w, i))}</th>`).join("")}<th class="r">Tổng</th><th class="r">% dự án</th><th class="r">% bộ phận</th><th class="r">Tăng ca</th><th style="width:${n > 16 ? 160 : 190}px">Tác vụ chính</th></tr>`;
   const cell = (v, st) => `<td class="w" style="${st}">${showN ? (v ? f(v) : "·") : ""}</td>`;
   const rows = [];
   m.depts.forEach((d) => {
@@ -225,15 +222,16 @@ function page2(m) {
         const tt = Object.entries(p.tasks).filter(([k]) => k !== "__ot__").sort((a, b) => b[1] - a[1]).slice(0, 2)
           .map(([k, h]) => `${E(m.tasks.find((x) => x.id === k)?.name || "(tác vụ đã xoá)")} <span class="muted">${f(h)}</span>`).join(" · ");
         const w1 = (p.h / hmax) * 100, w2 = (p.ot / hmax) * 100;
-        rows.push(`<tr><td style="padding-left:14px;white-space:nowrap"><b>${E(p.name)}</b></td>${p.per.map((v, i) => cell(v, bl(i) + heat(v, vmax))).join("")}
-<td class="r mono" style="min-width:${showN ? 52 : 92}px"><div style="display:flex;align-items:center;justify-content:flex-end;gap:5px">${showN ? "" : `<span style="flex:1;height:7px;position:relative;background:#eef2f8;border-radius:2px"><span style="position:absolute;left:0;top:0;bottom:0;width:${w1.toFixed(1)}%;background:${c};opacity:.45;border-radius:2px"></span>${p.ot ? `<span style="position:absolute;top:0;bottom:0;left:${(w1 - w2).toFixed(1)}%;width:${w2.toFixed(1)}%;background:${c}"></span>` : ""}</span>`}<b>${f(p.h)}</b></div></td><td class="r mono">${pct(p.h, m.total)}</td><td class="r mono muted">${pct(p.h, t.h)}</td><td class="r mono">${p.ot ? f(p.ot) : "—"}</td><td style="font-size:9px;line-height:1.3">${tt}</td></tr>`);
+        const hc = (v, i) => { if (!v) return cell(v, `${bl(i)}color:#cbd5e1`); const a = 0.12 + 0.83 * Math.min(1, v / vmax); return cell(v, `${bl(i)}background:${tint(c, a)};color:${a > 0.5 ? "#fff" : "#0f172a"}`); };
+        rows.push(`<tr><td style="padding-left:14px;white-space:nowrap"><b>${E(p.name)}</b></td>${p.per.map(hc).join("")}
+<td class="r mono" style="min-width:118px"><div style="display:flex;align-items:center;gap:6px"><span style="flex:1;height:8px;position:relative;background:#eef2f8;border-radius:2px"><span style="position:absolute;left:0;top:0;bottom:0;width:${w1.toFixed(1)}%;background:${tint(c, 0.45)};border-radius:2px"></span>${p.ot ? `<span style="position:absolute;top:0;bottom:0;left:${(w1 - w2).toFixed(1)}%;width:${w2.toFixed(1)}%;background:${c}"></span>` : ""}</span><b>${f(p.h)}</b></div></td><td class="r mono">${pct(p.h, m.total)}</td><td class="r mono muted">${pct(p.h, t.h)}</td><td class="r mono">${p.ot ? f(p.ot) : "—"}</td><td style="font-size:9px;line-height:1.3">${tt}</td></tr>`);
       });
     });
   });
-  const tbl = `<table class="g p2t"><thead><tr><th></th>${head}<th class="r">Tổng</th><th class="r">% dự án</th><th class="r">% bộ phận</th><th class="r">Tăng ca</th><th style="width:${n > 16 ? 160 : 200}px">Tác vụ chính</th></tr></thead>${rows.join("")}</table>`;
-  const note = showN ? "" : `<div class="note">Ô càng đậm càng nhiều giờ; số từng ô xem ở file Excel. Thanh ở cột Tổng: phần đậm cuối thanh = tăng ca.</div>`;
-  return `<h2><span class="k">7</span>Giờ theo ${U} · cả dự án ${L.length ? `(${E(L[0])} – ${E(L[L.length - 1])})` : ""}</h2>${svgPer(m)}
-<h2 style="margin-top:12px"><span class="k">8</span>Nhân sự theo ${U}</h2>${tbl}${note}`;
+  const h8 = `<tr><td colspan="${n + 1 + NR}" style="padding:14px 0 2px;border:0"><h2 style="margin:0"><span class="k">8</span>Nhân sự theo ${U}</h2></td></tr>`;
+  const note = `<div class="note">${showN ? "" : "Ô càng đậm càng nhiều giờ; số từng ô xem ở file Excel. "}Thanh ở cột Tổng: giờ của người đó so với người nhiều giờ nhất; phần đậm cuối thanh = tăng ca.</div>`;
+  return `<h2><span class="k">7</span>Giờ theo ${U} · cả dự án ${n ? `(${E(L[0])} – ${E(L[n - 1])})` : ""}</h2>
+<table class="g p2t" style="table-layout:fixed"><colgroup><col style="width:165px">${L.map(() => "<col>").join("")}<col style="width:128px"><col style="width:52px"><col style="width:66px"><col style="width:54px"><col style="width:${n > 16 ? 150 : 180}px"></colgroup><tbody>${chartRow}${head.replace("<tr>", '<tr class="lab">').replace(/<th class="r">Tổng<\/th>.*<\/tr>$/, `<th colspan="${NR}"></th></tr>`)}${h8}${head}${rows.join("")}</tbody></table>${note}`;
 }
 
 /* mục 10 — tăng ca gộp (cuối trang 3) */
