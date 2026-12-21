@@ -3,13 +3,14 @@
    Bảng dài tự chảy sang trang sau (tiêu đề cột lặp lại); chân trang có số trang (lề trang @page).
    Chỉ dùng HTML + SVG tĩnh để bản in sắc nét, không cần thư viện. Bố cục đã duyệt ở bản mẫu "Đề xuất gộp A + C". */
 import { ddmmyyyy } from "../../core/schedule.js";
+import { reportFileName } from "./reportName.js";
 
 const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const f = (h) => { const v = Math.round((Number(h) || 0) * 10) / 10; return String(+v.toFixed(1)); };
 const pct = (a, b, d = 0) => (b ? `${((a / b) * 100).toFixed(d)}%` : "—");
 const sgn = (v) => `${v > 0 ? "+" : ""}${f(v)}`;
 const ddmm = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : "");
-const PALETTE = [["#0f766e", "#ccfbf1"], ["#0369a1", "#e0f2fe"], ["#6d28d9", "#ede9fe"], ["#b45309", "#fef3c7"], ["#be185d", "#fce7f3"], ["#4d7c0f", "#ecfccb"], ["#0e7490", "#cffafe"], ["#475569", "#f1f5f9"]];
+export const PALETTE = [["#0f766e", "#ccfbf1"], ["#0369a1", "#e0f2fe"], ["#6d28d9", "#ede9fe"], ["#b45309", "#fef3c7"], ["#be185d", "#fce7f3"], ["#4d7c0f", "#ecfccb"], ["#0e7490", "#cffafe"], ["#475569", "#f1f5f9"]];
 
 const bar = (frac, color = "#14b8a6", h = 6, bg = "#e2e8f0") =>
   `<span style="position:relative;display:block;height:${h}px;border-radius:${h}px;background:${bg}"><span style="position:absolute;left:0;top:0;bottom:0;width:${(Math.max(0, Math.min(1, frac || 0)) * 100).toFixed(1)}%;border-radius:${h}px;background:${color}"></span></span>`;
@@ -18,13 +19,13 @@ const heat = (v, vmax) => {
   const a = 0.08 + 0.82 * Math.min(1, v / (vmax || 1));
   return `background:rgba(15,118,110,${a.toFixed(2)});color:${a > 0.5 ? "#fff" : "#0f172a"}`;
 };
-const statusOf = (p, today) => {
+export const statusOf = (p, today) => {
   if (p.open && p.deadline && p.deadline < today) return ["Quá hạn", "#be123c", "#ffe4e6"];
   if (!p.budget) return [p.used ? "Chưa đặt dự kiến" : "Chưa phát sinh", "#64748b", "#f1f5f9"];
   const r = p.used / p.budget;
   return r > 1 ? ["Vượt dự kiến", "#be123c", "#ffe4e6"] : r >= 0.8 ? ["Sắp vượt", "#d97706", "#fef3c7"] : ["Bình thường", "#0f766e", "#ccfbf1"];
 };
-const otLevel = (p) => (p < 15 ? ["trong mức bình thường", "#0f766e"] : p < 25 ? ["mức trung bình", "#d97706"] : ["mức cao", "#be123c"]);
+export const otLevel = (p) => (p < 15 ? ["trong mức bình thường", "#0f766e"] : p < 25 ? ["mức trung bình", "#d97706"] : ["mức cao", "#be123c"]);
 
 /* biểu đồ cột giờ tuần + đường kế hoạch; L = lề trái (để bảng số bên dưới thẳng cột) */
 function svgWeeks(labels, actual, plan, hasPlan, { w = 690, h = 170, L = 64, R = 8 } = {}) {
@@ -48,7 +49,7 @@ function svgWeeks(labels, actual, plan, hasPlan, { w = 690, h = 170, L = 64, R =
 }
 
 /* nhận định tự động — mỗi câu kèm số để kiểm lại */
-function insights(m) {
+export function insights(m) {
   const out = [], today = m.thisToday, p = m.focus;
   if (p && p.budget) {
     const left = p.budget - p.used;
@@ -95,6 +96,7 @@ const CSS = (footL) => `
  @bottom-left{content:"${footL}";font:8px "Segoe UI",Arial,sans-serif;color:#94a3b8}
  @bottom-right{content:"Trang " counter(page) " / " counter(pages);font:8px "Segoe UI",Arial,sans-serif;color:#94a3b8}}
 *{box-sizing:border-box} html,body{margin:0;background:#fff}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;color:#0f172a;font-size:10.5px;line-height:1.42;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 section.pg{break-after:page} section.pg:last-child{break-after:auto}
 h2{font-size:12.5px;margin:0 0 5px;letter-spacing:.02em;break-after:avoid} h2 .k{color:#0f766e;margin-right:6px}
@@ -223,7 +225,7 @@ function page2(m) {
   return `${header(m, false)}<h2><span class="k">7</span>Nhân sự theo tuần — phòng ban › bộ phận › người</h2>${tbl}${ot}`;
 }
 
-function shortNames(people) {
+export function shortNames(people) {
   const last = (n) => n.trim().split(/\s+/).slice(-1)[0];
   const cnt = {}; people.forEach((p) => { cnt[last(p.name)] = (cnt[last(p.name)] || 0) + 1; });
   return new Map(people.map((p) => { const w = p.name.trim().split(/\s+/); const l = w[w.length - 1]; return [p.key, cnt[l] > 1 && w.length > 1 ? `${w[w.length - 2][0]}. ${l}` : l]; }));
@@ -257,12 +259,19 @@ function page3(m) {
 <tr><td colspan="${cols.length + 5}" class="note" style="border:0;padding-top:4px">Hạng 1–10 (xanh) = 10 tác vụ lớn nhất${m.tasks.length > 10 ? `, ${pct(top10, m.total)} giờ · hạng 11–${m.tasks.length} (xám) = ${m.tasks.length - 10} tác vụ còn lại` : ""}. Tăng ca tách thành nhóm riêng (giống khung chi tiết ở Dashboard).${byPerson ? "" : ` Dự án có ${m.people.length} người nên cột là bộ phận; chi tiết từng người theo tuần ở trang 2.`}</td></tr></table>`;
 }
 
-export function reportHtml(m) {
+/* bổ sung ngày, giờ xuất, màu bộ phận — dùng chung cho PDF và Excel (gọi nhiều lần không sao) */
+export function prepareReport(m) {
+  if (m.thisToday) return m;
   m.thisToday = (() => { const d = new Date(m.now); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; })();
   m.stamp = (() => { const d = new Date(m.now); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; })();
   m.teams.forEach((t, i) => { t.color = PALETTE[i % PALETTE.length]; });
+  return m;
+}
+
+export function reportHtml(m) {
+  prepareReport(m);
   const footL = `ARTIUS TIME · Báo cáo dự án ${m.project.code ? `${m.project.code} ` : ""}${m.project.name} · xuất ${m.stamp}`.replace(/["\\]/g, "");
-  const title = `Bao-cao-du-an_${(m.project.code || "").replace(/[^\w-]+/g, "")}_${m.project.name}_${m.scope || "ca-du-an"}_${m.thisToday}`.replace(/[^\p{L}\p{N}_-]+/gu, "-");
+  const title = reportFileName(m);
   const body = m.total
     ? `<section class="pg">${page1(m)}</section><section class="pg">${page2(m)}</section><section class="pg">${page3(m)}</section>`
     : `<section class="pg">${header(m, true)}<p class="muted">Chưa có giờ đã gửi trong phạm vi này.</p></section>`;

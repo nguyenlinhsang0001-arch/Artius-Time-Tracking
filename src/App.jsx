@@ -10,6 +10,9 @@
        Ngày bắt đầu = ngày chấm đầu tiên của giai đoạn. Mỗi lần đặt / đổi / bỏ hạn ghi vào artius_deadline_rev (supabase/v13_84_han_giai_doan.sql,
        Admin ghi; chưa chạy SQL thì hạn vẫn lưu, chỉ không có lịch sử). Luật tính hạn / % thời gian / dự báo: core/schedule.js.
      · Khung chi tiết giai đoạn: "+ N tác vụ khác" / "+ N người khác" bấm để mở hết danh sách.
+     · (bổ sung tại chỗ) Nút "PDF · Excel": thêm "Xuất Excel" dưới "Tạo PDF" — 1 file 3 sheet đúng bố cục 3 trang PDF, số là số thật,
+       in A4 ngang (features/report/reportXlsx.js, thư viện xlsx-js-style). PDF in màu A4 ngang. Tên file cả hai:
+       yymmdd_Report_<mã dự án>_<tên không dấu>_<giai đoạn | All> (reportName.js).
    Mới ở v13.83 — Định mức % theo vai trò, RIÊNG TỪNG GIAI ĐOẠN + cảnh báo vượt (bước 6/10). Database không đổi.
      · Dự án › nút % (QuotaDialog): bảng vai trò × giai đoạn. project.quota = { P2: { vai trò cha: % } } = trong giai đoạn đó CẢ NHÓM
        vai trò chiếm tối đa bao nhiêu % TỔNG GIỜ GIAI ĐOẠN (có OT). Cột có số phải cộng đúng 100% (chặn lưu). "Lấy gợi ý từ kế hoạch"
