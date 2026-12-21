@@ -9,7 +9,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { ddmmyyyy } from "../../core/schedule.js";
 import { insights, otLevel, prepareReport, shortNames, statusOf } from "./reportHtml.js";
-import { noAccent, reportFileName } from "./reportName.js";
+import { reportFileName } from "./reportName.js";
 
 let MOD = null;
 const loadLib = async () => MOD || (MOD = await import("xlsx-js-style").then((m) => m.default || m));
@@ -73,7 +73,7 @@ function header(g, m, W, big) {
   const p = m.focus, s = p ? statusOf(p, m.thisToday) : null;
   const scopeTxt = m.scope ? `Giai đoạn ${m.scope} · ${m.phases.find((x) => x.id === m.scope)?.name || ""}` : "Cả dự án";
   const R = Math.max(3, W - 4);
-  g.box(0, 0, 0, R - 1, "ARTIUS · BÁO CÁO DỰ ÁN", st({ sz: 8, b: true, c: "#0f766e" }));
+  g.box(0, 0, 0, R - 1, "ARTIUS · BÁO CÁO TÌNH TRẠNG DỰ ÁN", st({ sz: 8, b: true, c: "#0f766e" }));
   g.box(1, 0, 1, R - 1, `${m.project.code ? `${m.project.code} · ` : ""}${m.project.name}`, st({ sz: big ? 16 : 13, b: true }));
   g.height(1, big ? 24 : 20);
   g.box(2, 0, 2, R - 1, `Phạm vi: ${scopeTxt} · ${m.people.length} nhân sự · ${m.tasks.length} tác vụ · dữ liệu ${ddmm(m.firstDay)} – ${m.lastDay ? ddmmyyyy(m.lastDay) : ""}`, st({ c: "#64748b" }));
@@ -84,7 +84,7 @@ function header(g, m, W, big) {
 /* số mục: chữ số trong vòng tròn đặc (❶–❿, U+2776…277F) màu teal — Excel không vẽ được hình, đây là cách gần nhất với kiểu A của PDF */
 const DOT = (k) => String.fromCodePoint(0x2775 + Number(k));
 const title = (g, r, c, c2, k, text) => {
-  g.box(r, c, r, c2, `${DOT(k)}  ${text}`, st({ sz: 11, b: true }));
+  g.box(r, c, r, c2, `${DOT(k)}  ${text}`, st({ sz: 11, b: true, bg: "#f1f5f9", bb: ["medium", "#0f766e"] }));
   g.height(r, 21); return r + 1;
 };
 
@@ -247,9 +247,9 @@ function sheet2(X, m) {
   const W = C.tk;
   header(g, m, W, false);
   let r = 4;
-  r = title(g, r, 0, W, "7", "Nhân sự theo tuần — phòng ban › bộ phận › người");
+  r = title(g, r, 0, W, "7", "Nhân sự theo tuần");
   const hr = r;
-  g.put(r, 0, "Phòng ban › Bộ phận › Nhân sự", TH());
+  g.put(r, 0, "", TH());
   m.weekLabels.forEach((w, i) => g.put(r, 1 + i, w, TH("center")));
   [["Tổng", C.tot], ["% dự án", C.pp], ["% bộ phận", C.pt], ["Tăng ca", C.ot]].forEach(([h, c]) => g.put(r, c, h, TH("right")));
   g.put(r, C.tk, "Tác vụ chính", TH());
@@ -341,7 +341,7 @@ function sheet3(X, m) {
   const N = cols.length, CT = 2 + N, CP = CT + 1, CB = CT + 2, W = CB;
   header(g, m, W, false);
   let r = 4;
-  r = title(g, r, 0, W, "10", `Đủ ${m.tasks.length} tác vụ × ${byPerson ? "nhân sự" : "bộ phận"} (giờ) — xếp theo nhóm tác vụ`);
+  r = title(g, r, 0, W, "10", `Tác vụ × ${byPerson ? "nhân sự" : "bộ phận"} (giờ)`);
   if (byPerson) {
     let c = 2;
     g.put(r, 0, "", st()); g.put(r, 1, "", st());
@@ -371,7 +371,7 @@ function sheet3(X, m) {
     g.put(r, CB, "", st(GR));
     r++;
     for (const t of ts) {
-      g.put(r, 0, t.rank, TD({ h: "center", b: t.rank <= 10, c: t.rank <= 10 ? "#0f766e" : "#94a3b8" }), NUM);
+      g.put(r, 0, t.rank, TD({ h: "center", b: t.rank <= 10, c: t.rank <= 10 ? "#334155" : "#94a3b8" }), NUM);
       g.put(r, 1, `   ${t.name}`, TD());
       cols.forEach((c, i) => {
         const v = c.get(t.id), a = v ? 0.08 + 0.82 * Math.min(1, v / vmax) : 0;
@@ -412,7 +412,7 @@ function patchSheetXml(xml, { freeze, footer }) {
   const pane = freeze ? `<pane xSplit="${freeze.col}" ySplit="${freeze.row}" topLeftCell="${colName(freeze.col)}${freeze.row + 1}" activePane="bottomRight" state="frozen"/><selection pane="bottomRight"/>` : "";
   const view = `<sheetViews><sheetView showGridLines="0" workbookViewId="0">${pane}</sheetView></sheetViews>`;
   x = /<sheetViews>[\s\S]*?<\/sheetViews>/.test(x) ? x.replace(/<sheetViews>[\s\S]*?<\/sheetViews>/, view) : x.replace(/(<dimension[^>]*\/>)/, `$1${view}`);
-  const setup = `<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8${xmlEsc(footer)}&amp;R&amp;8Trang &amp;P / &amp;N</oddFooter></headerFooter>`;
+  const setup = `<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L&amp;8 ${xmlEsc(footer)}&amp;R&amp;8 Trang &amp;P / &amp;N</oddFooter></headerFooter>`;
   x = /<pageMargins[^>]*\/>/.test(x) ? x.replace(/(<pageMargins[^>]*\/>)/, `$1${setup}`) : x.replace("</sheetData>", `</sheetData>${setup}`);
   return x;
 }
@@ -431,7 +431,7 @@ export async function buildReportXlsx(m) {
   wb.Props = { Title: reportFileName(m), Author: m.me || "ARTIUS TIME", Company: "ARTIUS" };
   const raw = X.write(wb, { bookType: "xlsx", type: "array", compression: true });
   const files = unzipSync(new Uint8Array(raw));
-  const footer = noAccent(`ARTIUS TIME · Bao cao du an ${m.project.code ? `${m.project.code} ` : ""}${m.project.name} · xuat ${m.stamp}`);
+  const footer = reportFileName(m);
   sheets.forEach(([, s], i) => {
     const k = `xl/worksheets/sheet${i + 1}.xml`;
     if (files[k]) files[k] = strToU8(patchSheetXml(strFromU8(files[k]), { freeze: s.freeze, footer }));

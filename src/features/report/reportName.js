@@ -1,6 +1,6 @@
-/* ARTIUS TIME v13.84 — tên file báo cáo dự án, dùng chung cho PDF và Excel:
-   yymmdd_Report_<mã dự án>_<tên dự án không dấu>_<giai đoạn | All>
-   VD: 261221_Report_26076_Office Vinamilk_P2 · 261221_Report_26076_Office Vinamilk_All */
+/* ARTIUS TIME v13.84 — tên file báo cáo dự án (PSR = Project Status Report), dùng chung cho PDF, Excel và chân trang:
+   <mã dự án>_PSR_<tên dự án không dấu>_dd-mm-yyyy
+   VD: 26076_PSR_Office Vinamilk_21-12-2026 */
 
 /* bỏ dấu tiếng Việt (đ/Đ không tách được bằng NFD nên đổi riêng) */
 export const noAccent = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
@@ -10,7 +10,7 @@ const clean = (s) => noAccent(s).replace(/[^A-Za-z0-9 ._-]+/g, " ").replace(/\s+
 
 export function reportFileName(m) {
   const d = new Date(m.now || Date.now());
-  const yymmdd = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-  const parts = [yymmdd, "Report", clean(m.project?.code), clean(m.project?.name), m.scope ? clean(m.scope) : "All"].filter(Boolean);
+  const ddmmyyyy = `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
+  const parts = [clean(m.project?.code), "PSR", clean(m.project?.name), ddmmyyyy].filter(Boolean);
   return parts.join("_").slice(0, 150);
 }

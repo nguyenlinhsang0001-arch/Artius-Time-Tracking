@@ -95,7 +95,7 @@ const CSS = (footL) => `
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;color:#0f172a;font-size:10.5px;line-height:1.42;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 section.pg{break-after:page} section.pg:last-child{break-after:auto}
-h2{font-size:12.5px;margin:0 0 5px;letter-spacing:.02em;break-after:avoid;display:flex;align-items:center;gap:7px}
+h2{font-size:12.5px;margin:0 0 6px;padding:4px 8px 4px 6px;letter-spacing:.02em;break-after:avoid;display:flex;align-items:center;gap:7px;background:#f1f5f9;border-radius:6px;border-bottom:2px solid #0f766e}
 h2 .k{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#0f766e;color:#fff;font-size:10px;font-weight:700;line-height:1;letter-spacing:0}
 .muted{color:#64748b} .mono{font-variant-numeric:tabular-nums}
 table{border-collapse:collapse;width:100%} td,th{padding:3px 5px;text-align:left;vertical-align:middle}
@@ -122,7 +122,7 @@ tr.grp td{background:#f1f5f9;font-weight:700;border-top:1px solid #cbd5e1}
 function header(m, big) {
   const p = m.focus, st = p ? statusOf(p, m.thisToday) : null;
   const scopeTxt = m.scope ? `Giai đoạn ${m.scope} · ${E(m.phases.find((x) => x.id === m.scope)?.name || "")}` : "Cả dự án";
-  return `<div class="hd"><div><div style="font-size:9px;letter-spacing:.22em;color:#0f766e;font-weight:700">ARTIUS · BÁO CÁO DỰ ÁN</div>
+  return `<div class="hd"><div><div style="font-size:9px;letter-spacing:.22em;color:#0f766e;font-weight:700">ARTIUS · BÁO CÁO TÌNH TRẠNG DỰ ÁN</div>
 <div style="font-size:${big ? 21 : 16}px;font-weight:700;margin-top:1px">${m.project.code ? `<span style="color:#0f766e">${E(m.project.code)}</span> · ` : ""}${E(m.project.name)}</div>
 <div class="muted" style="margin-top:1px">Phạm vi: <b style="color:#0f172a">${scopeTxt}</b> · ${m.people.length} nhân sự · ${m.tasks.length} tác vụ · dữ liệu ${ddmm(m.firstDay)} – ${m.lastDay ? ddmmyyyy(m.lastDay) : ""}</div></div>
 <div style="text-align:right">${st ? `<span class="pill" style="color:${st[1]};background:${st[2]}">${st[0].toUpperCase()} · ${p.id}</span>` : ""}
@@ -201,7 +201,7 @@ function page2(m) {
       });
     });
   });
-  const tbl = `<table class="g"><thead><tr><th>Phòng ban › Bộ phận › Nhân sự</th>${head}<th class="r">Tổng</th><th class="r">% dự án</th><th class="r">% bộ phận</th><th class="r">Tăng ca</th><th style="width:200px">Tác vụ chính</th></tr></thead>${rows.join("")}</table>`;
+  const tbl = `<table class="g"><thead><tr><th></th>${head}<th class="r">Tổng</th><th class="r">% dự án</th><th class="r">% bộ phận</th><th class="r">Tăng ca</th><th style="width:200px">Tác vụ chính</th></tr></thead>${rows.join("")}</table>`;
   let ot = "";
   if (m.ot) {
     const bandCols = m.bands.map((b) => `<th class="r" style="letter-spacing:0">${E(b.label)}</th>`).join("");
@@ -212,7 +212,7 @@ function page2(m) {
 <tr class="sum"><td>Tổng</td>${tot.map((v) => `<td class="r mono">${f(v)}</td>`).join("")}<td class="r mono">${f(m.ot)}</td></tr></table></div>
 <div><h2><span class="k">9</span>Tăng ca theo người</h2><table class="g"><thead><tr><th>Nhân sự</th><th class="r">Bộ phận</th><th class="r">Giờ</th><th class="r">% giờ người đó</th></tr></thead>${r2}</table></div></div>`;
   }
-  return `${header(m, false)}<h2><span class="k">7</span>Nhân sự theo tuần — phòng ban › bộ phận › người</h2>${tbl}${ot}`;
+  return `${header(m, false)}<h2><span class="k">7</span>Nhân sự theo tuần</h2>${tbl}${ot}`;
 }
 
 export function shortNames(people) {
@@ -238,13 +238,13 @@ function page3(m) {
     const ts = m.tasks.filter((t) => t.group === g.name);
     rows.push(`<tr class="grp"><td></td><td>${E(g.name)} <span class="muted" style="font-weight:400">· ${ts.length} tác vụ</span></td>${cols.map((c) => { const s = ts.reduce((a, t) => a + c.get(t.id), 0); return `<td class="w mono">${s ? f(s) : "·"}</td>`; }).join("")}<td class="r mono">${f(g.h)}</td><td class="r mono">${pct(g.h, m.total)}</td><td></td></tr>`);
     for (const t of ts) {
-      rows.push(`<tr><td class="c mono" style="${t.rank <= 10 ? "color:#0f766e;font-weight:700" : "color:#94a3b8"}">${t.rank}</td><td style="padding-left:14px">${E(t.name)}</td>${cols.map((c) => { const v = c.get(t.id); return `<td class="w" style="${heat(v, vmax)}">${v ? f(v) : "·"}</td>`; }).join("")}
+      rows.push(`<tr><td class="c mono" style="${t.rank <= 10 ? "color:#334155;font-weight:700" : "color:#94a3b8"}">${t.rank}</td><td style="padding-left:14px">${E(t.name)}</td>${cols.map((c) => { const v = c.get(t.id); return `<td class="w" style="${heat(v, vmax)}">${v ? f(v) : "·"}</td>`; }).join("")}
 <td class="r mono"><b>${f(t.h)}</b></td><td class="r mono">${t.h / m.total < 0.1 ? pct(t.h, m.total, 1) : pct(t.h, m.total)}</td><td>${bar(t.h / tmax, t.rank <= 10 ? "#14b8a6" : "#94a3b8", 4)}</td></tr>`);
     }
   }
   if (m.ot) rows.push(`<tr class="grp"><td></td><td>Tăng ca <span class="muted" style="font-weight:400">· mọi khung giờ</span></td>${cols.map((c) => { const v = byPerson ? m.people.find((p) => p.key === c.key).ot : m.teams.find((t) => t.id === c.key).ot; return `<td class="w mono">${v ? f(v) : "·"}</td>`; }).join("")}<td class="r mono">${f(m.ot)}</td><td class="r mono">${pct(m.ot, m.total)}</td><td></td></tr>`);
   rows.push(`<tr class="sum"><td></td><td>Tổng</td>${cols.map((c) => `<td class="w">${f(c.total)}</td>`).join("")}<td class="r mono">${f(m.total)}</td><td class="r mono">100%</td><td></td></tr>`);
-  return `${header(m, false)}<h2><span class="k">10</span>Đủ ${m.tasks.length} tác vụ × ${byPerson ? "nhân sự" : "bộ phận"} (giờ) — xếp theo nhóm tác vụ</h2><table class="g t">${`<thead>${head}</thead>`}${rows.join("")}</table>`;
+  return `${header(m, false)}<h2><span class="k">10</span>Tác vụ × ${byPerson ? "nhân sự" : "bộ phận"} (giờ)</h2><table class="g t">${`<thead>${head}</thead>`}${rows.join("")}</table>`;
 }
 
 /* bổ sung ngày, giờ xuất, màu bộ phận — dùng chung cho PDF và Excel (gọi nhiều lần không sao) */
@@ -258,8 +258,8 @@ export function prepareReport(m) {
 
 export function reportHtml(m) {
   prepareReport(m);
-  const footL = `ARTIUS TIME · Báo cáo dự án ${m.project.code ? `${m.project.code} ` : ""}${m.project.name} · xuất ${m.stamp}`.replace(/["\\]/g, "");
   const title = reportFileName(m);
+  const footL = title.replace(/["\\]/g, "");
   const body = m.total
     ? `<section class="pg">${page1(m)}</section><section class="pg">${page2(m)}</section><section class="pg">${page3(m)}</section>`
     : `<section class="pg">${header(m, true)}<p class="muted">Chưa có giờ đã gửi trong phạm vi này.</p></section>`;
