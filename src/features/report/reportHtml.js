@@ -163,7 +163,8 @@ ${m.earlier ? `<div class="note">"Trước đó" = gộp các tuần trước ${
     return `<tr><td style="white-space:nowrap"><b>${x.id}</b> ${E(x.name)}${x.open ? ' <span class="muted" style="font-size:8.5px">· mở</span>' : ""}</td><td style="white-space:nowrap"><span class="pill" style="color:${s[1]};background:${s[2]};font-size:8px;padding:1px 7px">${s[0]}</span></td>
 <td style="width:22%">${x.budget ? bar(x.used / x.budget, s[1], 5) : ""}</td><td class="r mono">${x.budget || x.used ? `${f(x.used)}${x.budget ? ` / ${f(x.budget)} h` : " h"}` : "—"}</td><td class="r mono">${dl}</td><td class="r mono">${tvh}</td></tr>`;
   }).join("") ;
-  const phase = `<div class="sec"><h2><span class="k">3</span>Giai đoạn</h2><table class="g"><thead><tr><th>Giai đoạn</th><th>Trạng thái</th><th></th><th class="r">Đã dùng / dự kiến</th><th class="r">Hạn</th><th class="r">Thời gian / giờ</th></tr></thead>${prow}</table>
+  const hasRev = Array.isArray(m.revs) && m.revs.length > 0;   // có lịch sử → mục 3; Giai đoạn / Phòng ban / Tác vụ lùi thành 4 / 5 / 6
+  const phase = `<div class="sec"><h2><span class="k">${hasRev ? 4 : 3}</span>Giai đoạn</h2><table class="g"><thead><tr><th>Giai đoạn</th><th>Trạng thái</th><th></th><th class="r">Đã dùng / dự kiến</th><th class="r">Hạn</th><th class="r">Thời gian / giờ</th></tr></thead>${prow}</table>
 </div>`;
   const showQ = m.teams.some((t) => t.quota != null);
   const trs = [];
@@ -175,14 +176,14 @@ ${m.earlier ? `<div class="note">"Trước đó" = gộp các tuần trước ${
 ${m.hasPlan ? `<td class="r mono">${f(t.plan || 0)}</td><td class="r mono" style="color:${t.actualDone > (t.plan || 0) ? "#9a3b3b" : "#2f6f55"}">${sgn(t.actualDone - (t.plan || 0))}</td>` : ""}${showQ ? `<td class="r mono" style="color:${qo ? "#9a3b3b" : "#0f172a"}">${t.quota != null ? `${t.quota}%${qo ? " ▲" : ""}` : "—"}</td>` : ""}<td class="r mono">${t.ot ? f(t.ot) : "—"}</td></tr>`);
     });
   });
-  const dept = `<div class="sec"><h2><span class="k">4</span>Phòng ban &amp; bộ phận</h2><table class="g"><thead><tr><th>Phòng ban › Bộ phận</th><th class="r">Người</th><th class="r">Giờ</th><th class="r">%</th>${m.hasPlan ? '<th class="r">K.hoạch</th><th class="r">Chênh</th>' : ""}${showQ ? '<th class="r">Đ.mức</th>' : ""}<th class="r">T.ca</th></tr></thead>${trs.join("")}</table></div>`;
+  const dept = `<div class="sec"><h2><span class="k">${hasRev ? 5 : 4}</span>Phòng ban &amp; bộ phận</h2><table class="g"><thead><tr><th>Phòng ban › Bộ phận</th><th class="r">Người</th><th class="r">Giờ</th><th class="r">%</th>${m.hasPlan ? '<th class="r">K.hoạch</th><th class="r">Chênh</th>' : ""}${showQ ? '<th class="r">Đ.mức</th>' : ""}<th class="r">T.ca</th></tr></thead>${trs.join("")}</table></div>`;
   const gmax = Math.max(1, ...m.groups.map((g) => g.h));
   const gShow = m.groups.slice(0, 7), gRest = m.groups.slice(7);
   const grows = gShow.map((g) => `<tr><td>${E(g.name)}</td><td class="r mono muted">${g.n} tác vụ</td><td style="width:30%">${bar(g.h / gmax, "#2f4b7c", 5)}</td><td class="r mono"><b>${f(g.h)}</b></td><td class="r mono">${pct(g.h, m.total)}</td></tr>`).join("")
     + (gRest.length ? `<tr><td class="muted">${gRest.length} nhóm khác</td><td class="r mono muted">${gRest.reduce((a, g) => a + g.n, 0)} tác vụ</td><td></td><td class="r mono">${f(gRest.reduce((a, g) => a + g.h, 0))}</td><td></td></tr>` : "")
     + (m.ot ? `<tr><td>Tăng ca</td><td class="r mono muted">${m.bands.length} khung giờ</td><td style="width:30%">${bar(m.ot / gmax, "#94a3b8", 5)}</td><td class="r mono"><b>${f(m.ot)}</b></td><td class="r mono">${pct(m.ot, m.total)}</td></tr>` : "");
-  const tasks = `<div class="sec"><h2><span class="k">5</span>Tác vụ theo nhóm tác vụ · ${m.tasks.length} tác vụ</h2><table class="g">${grows}</table></div>`;
-  const revs = Array.isArray(m.revs) && m.revs.length ? `<div class="sec"><h2><span class="k">6</span>Lịch sử đổi hạn (${m.revs.length} lần)</h2><table class="g">${m.revs.slice(0, 4).map((r) => `<tr><td class="mono muted" style="white-space:nowrap">${ddmmyyyy(String(r.at).slice(0, 10))}</td><td><b>${E(r.phaseId)}</b></td><td class="mono" style="white-space:nowrap">${r.oldDate ? ddmmyyyy(r.oldDate) : "—"} → ${r.newDate ? ddmmyyyy(r.newDate) : "bỏ hạn"}</td><td>${E(r.reason) || '<span class="muted">không ghi lý do</span>'}</td><td class="muted">${E(r.by)}</td></tr>`).join("")}</table>${m.revs.length > 4 ? `<div class="note">+ ${m.revs.length - 4} lần trước đó.</div>` : ""}</div>` : "";
+  const tasks = `<div class="sec"><h2><span class="k">${hasRev ? 6 : 5}</span>Tác vụ theo nhóm tác vụ · ${m.tasks.length} tác vụ</h2><table class="g">${grows}</table></div>`;
+  const revs = Array.isArray(m.revs) && m.revs.length ? `<div class="sec"><h2><span class="k">3</span>Lịch sử đổi hạn (${m.revs.length} lần)</h2><table class="g">${m.revs.slice(0, 4).map((r) => `<tr><td class="mono muted" style="white-space:nowrap">${ddmmyyyy(String(r.at).slice(0, 10))}</td><td><b>${E(r.phaseId)}</b></td><td class="mono" style="white-space:nowrap">${r.oldDate ? ddmmyyyy(r.oldDate) : "—"} → ${r.newDate ? ddmmyyyy(r.newDate) : "bỏ hạn"}</td><td>${E(r.reason) || '<span class="muted">không ghi lý do</span>'}</td><td class="muted">${E(r.by)}</td></tr>`).join("")}</table>${m.revs.length > 4 ? `<div class="note">+ ${m.revs.length - 4} lần trước đó.</div>` : ""}</div>` : "";
   return `${header(m, true)}${info ? `<div class="muted" style="margin:-4px 0 7px">${info}</div>` : ""}${kpi}<div class="two"><div>${left1}${revs}</div><div>${phase}${dept}${tasks}</div></div>`;
 }
 

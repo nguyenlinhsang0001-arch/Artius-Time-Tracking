@@ -64,7 +64,9 @@
    "s_board": "Bảng công",
    "s_app": "Khung app",
    "g_sqlsave": "Lưu riêng qua hàm SQL",
-   "g_planfn": "Lưu kế hoạch qua hàm SQL"
+   "g_planfn": "Lưu kế hoạch qua hàm SQL",
+   "rpc_artius_deadline_edit": "deadline_edit",
+   "rpc_artius_deadline_delete": "deadline_delete"
   },
   "edges": [
    "d_effort|d_load|calc",
@@ -188,6 +190,9 @@
    "reminders|db_config|store",
    "roles|db_config|store",
    "roles|depts|ref",
+   "rpc_artius_deadline_delete|db_deadline|read",
+   "rpc_artius_deadline_delete|db_deadline|write",
+   "rpc_artius_deadline_edit|db_deadline|write",
    "s_app|d_server|read",
    "s_app|db_config|read",
    "s_app|db_config|write",
@@ -326,6 +331,8 @@
    "s_projects|projects|read",
    "s_projects|projects|write",
    "s_projects|roles|read",
+   "s_projects|rpc_artius_deadline_delete|write",
+   "s_projects|rpc_artius_deadline_edit|write",
    "s_projects|support|read",
    "s_push|db_accounts|read",
    "s_push|db_config|read",
@@ -734,6 +741,16 @@
     "definer": true,
     "file": "supabase/v12_25_truongphong_dashboard.sql"
    },
+   "artius_deadline_edit": {
+    "args": "p_id bigint, p_old date, p_new date, p_reason text",
+    "definer": true,
+    "file": "supabase/v13_84b_sua_xoa_lich_su.sql"
+   },
+   "artius_deadline_delete": {
+    "args": "p_id bigint",
+    "definer": true,
+    "file": "supabase/v13_84b_sua_xoa_lich_su.sql"
+   },
    "artius_role_on": {
     "args": "emp jsonb, d date",
     "definer": false,
@@ -905,6 +922,14 @@
     "sev": "md",
     "t": "Bảng artius_accounts lưu password"
    },
+   "K10:rpc_artius_deadline_edit": {
+    "sev": "md",
+    "t": "Khối mới chưa có trong bản thiết kế: deadline_edit (hàm SQL)"
+   },
+   "K10:rpc_artius_deadline_delete": {
+    "sev": "md",
+    "t": "Khối mới chưa có trong bản thiết kế: deadline_delete (hàm SQL)"
+   },
    "K13:support": {
     "sev": "md",
     "t": "cfg.support được ghi từ 2 nơi"
@@ -928,6 +953,10 @@
    "K13:artius_ts": {
     "sev": "lo",
     "t": "Bảng artius_ts được ghi từ 5 nơi"
+   },
+   "K13:artius_deadline_rev": {
+    "sev": "lo",
+    "t": "Bảng artius_deadline_rev được ghi từ 3 nơi"
    },
    "K14:artius_usage_json": {
     "sev": "lo",

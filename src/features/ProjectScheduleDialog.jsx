@@ -5,12 +5,13 @@
    · BOD xem (readOnly). Luật tính hạn, % thời gian, dự báo: core/schedule.js. */
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { History, Loader2, X } from "lucide-react";
+import { Check, History, Loader2, Pencil, Trash2, X } from "lucide-react";
 import { PHASES, fmtH, isResigned, phaseColor, projBudgets, projPhaseIsOpen, roleTitle } from "../core/domain.jsx";
 import { btnGhost, btnPrimary, iconBtn } from "../core/ui.jsx";
 import { cleanDeadlines, daysTo, ddmmyyyy, deadlineOf } from "../core/schedule.js";
-import { DEADLINE_SQL_HINT, loadDeadlineRevs } from "./deadlineStore.js";
+import { DEADLINE_SQL_HINT, REV_EDIT_SQL_HINT, deleteDeadlineRev, editDeadlineRev, loadDeadlineRevs } from "./deadlineStore.js";
 
+const mini = "ml-1 inline-flex h-6 w-6 items-center justify-center rounded border border-slate-800 align-middle text-slate-400 hover:border-slate-600 hover:text-slate-100 disabled:opacity-50";
 const fmtAt = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
 export function ProjectScheduleDialog({ cfg, project, used = {}, readOnly = false, onSave, onClose }) {
@@ -22,11 +23,25 @@ export function ProjectScheduleDialog({ cfg, project, used = {}, readOnly = fals
   const [busy, setBusy] = useState(false);
   const [revs, setRevs] = useState(undefined);   // undefined = đang tải · null = chưa chạy SQL · [] = chưa có
   const [revErr, setRevErr] = useState("");
+  const [edit, setEdit] = useState(null);       // { id, oldDate, newDate, reason } đang sửa một dòng lịch sử
+  const [delId, setDelId] = useState(null);     // dòng đang chờ xác nhận xoá
+  const [revBusy, setRevBusy] = useState(false);
+  const [revMsg, setRevMsg] = useState("");
   useEffect(() => {
     let alive = true;
     loadDeadlineRevs(project.id).then((r) => alive && setRevs(r)).catch((e) => alive && (setRevs([]), setRevErr(String(e?.message || e))));
     return () => { alive = false; };
   }, [project.id]);
+
+  const reloadRevs = () => loadDeadlineRevs(project.id).then(setRevs).catch((e) => setRevErr(String(e?.message || e)));
+  const runRev = async (fn) => {
+    setRevBusy(true); setRevMsg("");
+    try {
+      const res = await fn();
+      if (!res.ok) { setRevMsg(res.missing ? REV_EDIT_SQL_HINT : res.error || "Lỗi"); return; }
+      setEdit(null); setDelId(null); await reloadRevs();
+    } finally { setRevBusy(false); }
+  };
 
   const people = useMemo(() => (cfg.employees || []).filter((e) => !isResigned(e) || e.id === project.pm).sort((a, b) => a.name.localeCompare(b.name, "vi")), [cfg.employees, project.pm]);
   const changes = phases.map((ph) => ({ phaseId: ph.id, oldDate: deadlineOf(project, ph.id), newDate: dl[ph.id] || "" })).filter((c) => c.oldDate !== c.newDate);
@@ -99,18 +114,49 @@ export function ProjectScheduleDialog({ cfg, project, used = {}, readOnly = fals
               : (
                 <table className="w-full text-[12px]">
                   <tbody className="divide-y divide-slate-800">
-                    {revs.map((r) => (
+                    {revs.map((r) => edit && edit.id === r.id ? (
+                      <tr key={r.id} className="bg-slate-800/40">
+                        <td className="whitespace-nowrap py-1.5 pr-2 font-mono text-slate-500">{fmtAt(r.at)}</td>
+                        <td className="py-1.5 pr-2 font-semibold text-slate-200">{r.phaseId}</td>
+                        <td className="whitespace-nowrap py-1.5 pr-2">
+                          <input type="date" value={edit.oldDate} onChange={(e) => setEdit({ ...edit, oldDate: e.target.value })} aria-label="Hạn cũ" className="h-8 w-[128px] rounded border border-slate-700 bg-slate-950 px-1 font-mono text-slate-100" />
+                          <span className="mx-1 text-slate-400">→</span>
+                          <input type="date" value={edit.newDate} onChange={(e) => setEdit({ ...edit, newDate: e.target.value })} aria-label="Hạn mới" className="h-8 w-[128px] rounded border border-slate-700 bg-slate-950 px-1 font-mono text-slate-100" />
+                        </td>
+                        <td className="py-1.5 pr-2"><input value={edit.reason} onChange={(e) => setEdit({ ...edit, reason: e.target.value })} placeholder="Lý do" aria-label="Lý do" className="h-8 w-full rounded border border-slate-700 bg-slate-950 px-2 text-slate-100 placeholder:text-slate-600" /></td>
+                        <td className="whitespace-nowrap py-1.5 text-right">
+                          <button onClick={() => runRev(() => editDeadlineRev(r.id, edit))} disabled={revBusy} title="Lưu dòng này" className={`${mini} text-teal-300`}>{revBusy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}</button>
+                          <button onClick={() => setEdit(null)} disabled={revBusy} title="Huỷ sửa" className={mini}><X size={14} /></button>
+                        </td>
+                      </tr>
+                    ) : (
                       <tr key={r.id}>
                         <td className="whitespace-nowrap py-1.5 pr-2 font-mono text-slate-500">{fmtAt(r.at)}</td>
                         <td className="py-1.5 pr-2 font-semibold text-slate-200">{r.phaseId}</td>
                         <td className="whitespace-nowrap py-1.5 pr-2 font-mono text-slate-300">{r.oldDate ? ddmmyyyy(r.oldDate) : "—"} → {r.newDate ? ddmmyyyy(r.newDate) : "bỏ hạn"}</td>
                         <td className="py-1.5 pr-2 text-slate-400">{r.reason || <span className="text-slate-600">không ghi lý do</span>}</td>
-                        <td className="whitespace-nowrap py-1.5 text-right text-slate-500">{r.by}</td>
+                        <td className="whitespace-nowrap py-1.5 text-right text-slate-500">
+                          {r.by}
+                          {!readOnly && (delId === r.id ? (
+                            <span className="ml-2 inline-flex items-center gap-1">
+                              <span className="text-rose-300">Xoá dòng này?</span>
+                              <button onClick={() => runRev(() => deleteDeadlineRev(r.id))} disabled={revBusy} className="rounded border border-rose-700 px-1.5 py-0.5 text-rose-200 hover:bg-rose-950">{revBusy ? "…" : "Xoá"}</button>
+                              <button onClick={() => setDelId(null)} disabled={revBusy} className="rounded border border-slate-700 px-1.5 py-0.5 text-slate-300 hover:bg-slate-800">Không</button>
+                            </span>
+                          ) : (
+                            <span className="ml-2 inline-flex">
+                              <button onClick={() => { setDelId(null); setRevMsg(""); setEdit({ id: r.id, oldDate: r.oldDate, newDate: r.newDate, reason: r.reason }); }} title="Sửa dòng này" className={mini}><Pencil size={13} /></button>
+                              <button onClick={() => { setEdit(null); setRevMsg(""); setDelId(r.id); }} title="Xoá dòng này" className={mini}><Trash2 size={13} /></button>
+                            </span>
+                          ))}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               )}
+            {revMsg && <div className="mt-1.5 rounded-md border border-amber-900 bg-amber-950/40 px-3 py-2 text-[12px] text-amber-200">{revMsg}</div>}
+            {!readOnly && Array.isArray(revs) && revs.length > 0 && <div className="mt-1 text-[11px] text-slate-600">Sửa / xoá chỉ đổi dòng lịch sử, không đổi hạn thật của giai đoạn.</div>}
           </div>
         </div>
         <div className="flex justify-end gap-2 border-t border-slate-800 px-4 py-3">

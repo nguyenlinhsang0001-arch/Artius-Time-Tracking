@@ -10,6 +10,7 @@
        Ngày bắt đầu = ngày chấm đầu tiên của giai đoạn. Mỗi lần đặt / đổi / bỏ hạn ghi vào artius_deadline_rev (supabase/v13_84_han_giai_doan.sql,
        Admin ghi; chưa chạy SQL thì hạn vẫn lưu, chỉ không có lịch sử). Luật tính hạn / % thời gian / dự báo: core/schedule.js.
      · Khung chi tiết giai đoạn: "+ N tác vụ khác" / "+ N người khác" bấm để mở hết danh sách.
+     · (bổ sung tại chỗ) Lịch sử đổi hạn: Admin SỬA / XOÁ từng dòng (hộp Quản lý dự án; cần chạy supabase/v13_84b_sua_xoa_lich_su.sql). Báo cáo tờ 1: có lịch sử → mục 3 (Giai đoạn / Phòng ban / Tác vụ = 4 / 5 / 6); không có → 3 / 4 / 5 và tự dàn đều.
      · (bổ sung tại chỗ) Báo cáo PDF / Excel đổi sang bảng màu "Navy tài chính" (navy #1b2a49 · xanh #2f4b7c · đỏ gạch / xanh lục / hổ phách dịu cho trạng thái).
      · (bổ sung tại chỗ) Báo cáo: trang 1 dãn đều các mục 1–5 cho vừa khít A4 (không đổi cỡ chữ); trang 2 mục 7–9 tự co chữ (tối thiểu 80%) để vừa 1 trang A4
        (PDF: zoom đo lúc in; Excel: vừa 1 trang); bỏ mã vai trò, "N người", chức danh và tiêu đề cột Hạng / Nhóm tác vụ theo bản duyệt.

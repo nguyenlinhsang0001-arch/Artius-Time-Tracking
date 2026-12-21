@@ -90,6 +90,7 @@ const title = (g, r, c, c2, k, text) => {
 
 /* ─── sheet 1: tổng quan ──────────────────────────────────────────────────── */
 function sheet1(X, m) {
+  const nRev = Array.isArray(m.revs) && m.revs.length ? 1 : 0;   // có lịch sử đổi hạn → mục 3, các mục bên phải lùi 1
   const g = makeGrid(), today = m.thisToday, p = m.focus;
   const n = m.weekLabels.length, LW = Math.max(n, 10);   // trái: cột 0 = nhãn, 1..n = tuần (tối thiểu 10 cột cho phần chữ)
   const RC = LW + 2, RW = 8;                        // phải: bắt đầu sau một cột trống
@@ -150,7 +151,7 @@ function sheet1(X, m) {
   });
   if (Array.isArray(m.revs) && m.revs.length) {
     r++;
-    r = title(g, r, 0, LW, "6", `Lịch sử đổi hạn (${m.revs.length} lần)`);
+    r = title(g, r, 0, LW, "3", `Lịch sử đổi hạn (${m.revs.length} lần)`);
     m.revs.slice(0, 4).forEach((x) => {
       const half = Math.max(2, Math.floor(LW / 2));
       g.put(r, 0, ddmmyyyy(String(x.at).slice(0, 10)), TD({ c: "#64748b" }));
@@ -164,7 +165,7 @@ function sheet1(X, m) {
 
   /* phải — 3 giai đoạn, 4 phòng ban & bộ phận, 5 tác vụ theo nhóm */
   let q = 9;
-  q = title(g, q, RC, W, "3", "Giai đoạn");
+  q = title(g, q, RC, W, String(nRev + 3), "Giai đoạn");
   ["Giai đoạn", "Trạng thái", "", "Đã dùng", "Dự kiến", "Hạn", "Thời gian", "Giờ"].forEach((h, i) => g.put(q, RC + i, h, TH(i >= 3 ? "right" : "left")));
   q++;
   const phShown = m.phases.filter((x) => x.used || x.budget || x.deadline);
@@ -185,7 +186,7 @@ function sheet1(X, m) {
   q += 1;
 
 
-  q = title(g, q, RC, W, "4", "Phòng ban & bộ phận");
+  q = title(g, q, RC, W, String(nRev + 4), "Phòng ban & bộ phận");
   const showQ = m.teams.some((t) => t.quota != null);
   const dh = ["Phòng ban › Bộ phận", "Người", "Giờ", "%", ...(m.hasPlan ? ["K.hoạch", "Chênh"] : []), ...(showQ ? ["Đ.mức"] : []), "T.ca"];
   dh.forEach((h, i) => g.put(q, RC + i, h, TH(i ? "right" : "left")));
@@ -221,7 +222,7 @@ function sheet1(X, m) {
     }
   }
   q += 1;
-  q = title(g, q, RC, W, "5", `Tác vụ theo nhóm tác vụ · ${m.tasks.length} tác vụ`);
+  q = title(g, q, RC, W, String(nRev + 5), `Tác vụ theo nhóm tác vụ · ${m.tasks.length} tác vụ`);
   const gmax = Math.max(1, ...m.groups.map((x) => x.h));
   const grow = (name, nTxt, h, frac, col) => {
     g.box(q, RC, q, RC + 1, name, TD());

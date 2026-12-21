@@ -25,3 +25,14 @@ export async function logDeadlines(projectId, changes, reason) {
   }
   return { ok: true };
 }
+
+/* v13.84 bổ sung — Admin sửa / xoá một dòng lịch sử (supabase/v13_84b_sua_xoa_lich_su.sql). Không đổi hạn thật của giai đoạn. */
+export const REV_EDIT_SQL_HINT = "Chưa sửa / xoá được: Admin cần chạy file supabase/v13_84b_sua_xoa_lich_su.sql trên Supabase.";
+export async function editDeadlineRev(id, { oldDate, newDate, reason }) {
+  const { error } = await supabase.rpc("artius_deadline_edit", { p_id: id, p_old: oldDate || null, p_new: newDate || null, p_reason: reason || "" });
+  return error ? { ok: false, missing: missing(error), error: error.message } : { ok: true };
+}
+export async function deleteDeadlineRev(id) {
+  const { error } = await supabase.rpc("artius_deadline_delete", { p_id: id });
+  return error ? { ok: false, missing: missing(error), error: error.message } : { ok: true };
+}
