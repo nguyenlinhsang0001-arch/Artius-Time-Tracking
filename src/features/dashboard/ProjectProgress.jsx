@@ -13,6 +13,7 @@ import { moveInList, sortByProjOrder, useProjOrder, useRowDrag } from "../../sha
 import { ProjectWeekChart } from "./ProjectWeekChart.jsx";
 import { projectQuota, roleHoursOf, shareCheck } from "../../core/quota.js";
 import { QuotaPeople } from "./QuotaPeople.jsx";
+import { ReportButton } from "../report/ReportButton.jsx";   // v13.84
 import { FC_CLS, OT_MAX, REWORK_RE, buildPhaseInfo, ddmm, otLevel, pct100, pgColor, pgLevel, phaseDetailFromMemory, phaseForecast } from "./calc.jsx";
 
 export const ProgressLegend = () => (
@@ -80,8 +81,10 @@ export const WeeklyChart = ({ cell, info }) => {
 };
 
 /* Khung chi tiết khi bấm vào ô giai đoạn (mở ngay dưới dòng dự án) */
-export const PhaseDetail = ({ cell, info, onClose, partial, projWeeks, hoursCfg, flagOf, phaseQuota }) => {
-  const [tip, setTip] = useState(null);   // v5.6: { x: người, cx, cy } — thẻ tác vụ khi rê chuột vào tên nhân sự
+export const PhaseDetail = ({ cell, info, onClose, partial, projWeeks, hoursCfg, flagOf, phaseQuota, report = null }) => {
+  const [tip, setTip] = useState(null);
+  const [allPeople, setAllPeople] = useState(false);   // v13.84: "+ N người khác" bấm để mở hết
+  const [allTasks, setAllTasks] = useState(false);     // v13.84: "+ N tác vụ khác" bấm để mở hết   // v5.6: { x: người, cx, cy } — thẻ tác vụ khi rê chuột vào tên nhân sự
   const [otOpen, setOtOpen] = useState(false);   // v5.6: bảng tăng ca theo tác vụ — mặc định thu gọn, bấm nút trong khung TĂNG CA để mở
   const hasOtTable = info.otByTask?.length > 0;
   const otPct = info.total ? Math.round((info.ot / info.total) * 100) : 0;
@@ -93,6 +96,7 @@ export const PhaseDetail = ({ cell, info, onClose, partial, projWeeks, hoursCfg,
   return (
     <div className="relative grid grid-cols-1 gap-[18px] p-4 text-[13px] lg:grid-cols-[1.25fr_1fr_1fr] lg:pr-[120px]">
       <button onClick={onClose} className="absolute right-4 top-3 h-[30px] rounded-md border border-slate-700 px-2.5 text-xs text-slate-400 hover:text-slate-100">Đóng ✕</button>
+      {report && <div className="absolute right-4 top-[46px] z-10">{report}</div>}
       <div>
         {projWeeks ? (
           <>
@@ -124,16 +128,17 @@ export const PhaseDetail = ({ cell, info, onClose, partial, projWeeks, hoursCfg,
           }
           return (
             <>
-              <KvList items={info.people} total={info.total} n={10} withRole onTip={setTip} />
-              {info.people.length > 10 && <div className="mt-1 text-[11px] text-slate-600">+ {info.people.length - 10} người khác</div>}
+              <KvList items={info.people} total={info.total} n={allPeople ? 999 : 10} withRole onTip={setTip} />
+              {info.people.length > 10 && <button onClick={() => setAllPeople((v) => !v)} className="mt-1 text-[11px] text-teal-500 hover:text-teal-300">{allPeople ? "Thu gọn" : `+ ${info.people.length - 10} người khác — bấm để xem hết`}</button>}
             </>
           );
         })()}
       </div>
       <div>
         <h4 className="mb-2 text-[11px] uppercase tracking-wider text-slate-500">Tác vụ ({info.tasks.length})</h4>
-        {info.tasks.length ? <KvList items={info.tasks} total={info.total} n={10} /> : <div className="text-slate-500">Chỉ có giờ tăng ca.</div>}
-        {info.tasks.length > 10 && <div className="mt-1 text-[11px] text-slate-600">+ {info.tasks.length - 10} tác vụ khác</div>}
+        {info.tasks.length ? <KvList items={info.tasks} total={info.total} n={allTasks ? 999 : 10} /> : <div className="text-slate-500">Chỉ có giờ tăng ca.</div>}
+        {info.tasks.length > 10 && <button onClick={() => setAllTasks((v) => !v)} className="mt-1 text-[11px] text-teal-500 hover:text-teal-300">
+          {allTasks ? "Thu gọn" : `+ ${info.tasks.length - 10} tác vụ khác (${fmtH(info.tasks.slice(10).reduce((a, t) => a + t.h, 0))} h) — bấm để xem hết`}</button>}
         {info.tasks[0] && REWORK_RE.test(info.tasks[0].name) && (
           <div className="mt-1.5 text-[11.5px] text-amber-400">⚠ Tác vụ lớn nhất là "{info.tasks[0].name}" — có thể là vòng sửa lại / khách đổi ý. Nên rà lại phạm vi.</div>
         )}
@@ -483,7 +488,8 @@ export function ProjectProgress({ cfg, weekPeople, dataTick, saveCfg, flash, /* 
       out.push(
         <tr key={`${r.p.id}-detail`}>
           <td colSpan={phases.length + 4} className="bg-[#081022] p-0">
-            {info ? <PhaseDetail key={sel} cell={selCell} info={info} partial={partial} projWeeks={projWeeks} hoursCfg={cfg.hours} flagOf={flagOf} phaseQuota={showQuota ? projectQuota(r.p, selCell.ph.id) : null} onClose={() => setSel(null)} />
+            {info ? <PhaseDetail key={sel} cell={selCell} info={info} partial={partial} projWeeks={projWeeks} hoursCfg={cfg.hours} flagOf={flagOf} phaseQuota={showQuota ? projectQuota(r.p, selCell.ph.id) : null}
+              report={showQuota ? <ReportButton cfg={cfg} project={r.p} phase={selCell.ph} flash={flash} /> : null} onClose={() => setSel(null)} />
               : <div className="relative p-4 text-sm text-slate-500">
                   {detailRaw === undefined ? "Đang tải chi tiết…" : "Chưa có giờ công đã gửi vào giai đoạn này."}
                   <button onClick={() => setSel(null)} className="absolute right-4 top-3 h-[30px] rounded-md border border-slate-700 px-2.5 text-xs text-slate-400 hover:text-slate-100">Đóng ✕</button>

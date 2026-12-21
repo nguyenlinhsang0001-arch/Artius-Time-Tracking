@@ -1,6 +1,15 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.83
+   ARTIUS — Quản lý giờ công theo dự án · v13.84
+   Mới ở v13.84 — BÁO CÁO PDF TỪNG DỰ ÁN + Quản lý dự án & hạn giai đoạn (bước 7/11; "chỉ Admin thấy tab Tài khoản" dời sang v13.85).
+     · Dashboard › Tiến độ dự án › khung chi tiết giai đoạn › nút "PDF" (chỉ Admin / BOD): chọn Cả dự án / chỉ giai đoạn đang xem →
+       hộp thoại In → "Lưu dưới dạng PDF". 3 trang A4 ngang (features/report/): 1 Tổng quan (số chính, tuần thực tế vs kế hoạch,
+       nhận định tự động, giai đoạn + hạn, Phòng ban › Bộ phận, tác vụ theo nhóm tác vụ, lịch sử đổi hạn) · 2 Nhân sự × tuần + tăng ca
+       · 3 ĐỦ mọi tác vụ × nhân sự theo nhóm tác vụ. Số liệu: artius_hours (giờ đã gửi, vai trò tại ngày chấm) + lưới Kế hoạch — chỉ đọc.
+     · Dự án › nút lịch (ProjectScheduleDialog): project.pm (quản lý dự án), project.deadlines { P1: "YYYY-MM-DD" … } trong thiết lập.
+       Ngày bắt đầu = ngày chấm đầu tiên của giai đoạn. Mỗi lần đặt / đổi / bỏ hạn ghi vào artius_deadline_rev (supabase/v13_84_han_giai_doan.sql,
+       Admin ghi; chưa chạy SQL thì hạn vẫn lưu, chỉ không có lịch sử). Luật tính hạn / % thời gian / dự báo: core/schedule.js.
+     · Khung chi tiết giai đoạn: "+ N tác vụ khác" / "+ N người khác" bấm để mở hết danh sách.
    Mới ở v13.83 — Định mức % theo vai trò, RIÊNG TỪNG GIAI ĐOẠN + cảnh báo vượt (bước 6/10). Database không đổi.
      · Dự án › nút % (QuotaDialog): bảng vai trò × giai đoạn. project.quota = { P2: { vai trò cha: % } } = trong giai đoạn đó CẢ NHÓM
        vai trò chiếm tối đa bao nhiêu % TỔNG GIỜ GIAI ĐOẠN (có OT). Cột có số phải cộng đúng 100% (chặn lưu). "Lấy gợi ý từ kế hoạch"
@@ -1597,7 +1606,7 @@ desc={me?.type === "admin" || (me?.type === "head" && tab === "sheet") ? "Giờ 
                 {tab === "dash" && <Dashboard cfg={cfg} saveCfg={bodSave} flash={flash} tabs={dashTabs} quotaWarn />}
                 {tab === "sheet" && <SheetArea cfg={cfg} saveCfg={bodSave} flash={flash}><AdminTimesheet cfg={cfg} flash={flash} onDirtyChange={setSheetDirty} readOnly onSupport={bodSave} /></SheetArea>}
                 {/* v7.7 — BOD xem được mọi mục quản lý nhưng không sửa: mọi lệnh lưu cấu hình bị chặn bởi bodSave */}
-                {tab === "proj" && <ReadOnlyView><Projects cfg={cfg} saveCfg={bodSave} flash={flash} onSupport={bodSave} supportRo /></ReadOnlyView>}
+                {tab === "proj" && <ReadOnlyView><Projects cfg={cfg} saveCfg={bodSave} flash={flash} onSupport={bodSave} supportRo readOnly /></ReadOnlyView>}
                 {tab === "emp" && <EmpArea emp={<ReadOnlyView><Employees cfg={cfg} saveCfg={bodSave} flash={flash} readOnly onSupport={bodSave} /></ReadOnlyView>}
                   task={<ReadOnlyView><Tasks cfg={cfg} saveCfg={bodSave} flash={flash} /></ReadOnlyView>} />}
                 {tab === "set" && <ReadOnlyView><SettingsTab cfg={cfg} saveCfg={bodSave} flash={flash} /></ReadOnlyView>}

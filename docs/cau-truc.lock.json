@@ -1,6 +1,6 @@
 {
- "version": "v13.83",
- "prevVersion": "v13.82",
+ "version": "v13.84",
+ "prevVersion": "v13.83",
  "graph": {
   "nodes": {
    "hub": "ARTIUS TIME",
@@ -12,6 +12,7 @@
    "db_snap": "artius_plan_snapshot",
    "db_rev": "artius_plan_rev",
    "db_rate": "artius_level_rate",
+   "db_deadline": "artius_deadline_rev",
    "db_push": "artius_push · push_log",
    "db_meta": "artius_meta · artius_kv",
    "employees": "Nhân sự",
@@ -74,6 +75,7 @@
    "d_std|d_load|calc",
    "d_std|d_week|calc",
    "db_accounts|employees|ref",
+   "db_deadline|db_accounts|read",
    "db_hours|d_server|read",
    "db_hours|d_server|write",
    "db_hours|db_config|read",
@@ -125,6 +127,7 @@
    "g_rls|d_server|rule",
    "g_rls|db_accounts|rule",
    "g_rls|db_config|rule",
+   "g_rls|db_deadline|rule",
    "g_rls|db_meta|rule",
    "g_rls|db_plan|rule",
    "g_rls|db_push|rule",
@@ -148,6 +151,7 @@
    "hub|d_server|store",
    "hub|db_accounts|store",
    "hub|db_config|store",
+   "hub|db_deadline|store",
    "hub|db_meta|store",
    "hub|db_plan|store",
    "hub|db_push|store",
@@ -311,6 +315,8 @@
    "s_plan|thresholds|write",
    "s_projects|d_budget|read",
    "s_projects|d_server|read",
+   "s_projects|db_deadline|read",
+   "s_projects|db_deadline|write",
    "s_projects|db_ts|read",
    "s_projects|employees|read",
    "s_projects|employees|write",
@@ -626,6 +632,25 @@
      "update": "chỉ server",
      "delete": "chỉ server"
     }
+   },
+   "artius_deadline_rev": {
+    "cols": [
+     "changed_at",
+     "changed_by",
+     "changed_by_name",
+     "id",
+     "new_date",
+     "old_date",
+     "phase_id",
+     "project_id",
+     "reason"
+    ],
+    "access": {
+     "select": "điều kiện riêng",
+     "insert": "chỉ server",
+     "update": "chỉ server",
+     "delete": "chỉ server"
+    }
    }
   },
   "fns": {
@@ -843,6 +868,11 @@
     "args": "p_id bigint",
     "definer": true,
     "file": "supabase/v13_82_cap_bac.sql"
+   },
+   "artius_deadline_log": {
+    "args": "p_project text, p_phase text, p_old date, p_new date, p_reason text",
+    "definer": true,
+    "file": "supabase/v13_84_han_giai_doan.sql"
    }
   },
   "cfg": [
@@ -1227,6 +1257,7 @@
    "s_projects|planning|read",
    "s_projects|projects|read",
    "s_projects|projects|write",
+   "s_projects|roles|read",
    "s_projects|support|read",
    "s_push|db_accounts|read",
    "s_push|db_config|read",
