@@ -20,7 +20,7 @@ const hx = (c) => String(c).replace("#", "").toUpperCase();
 const r1 = (h) => Math.round((Number(h) || 0) * 10) / 10;
 const ddmm = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : "");
 const strip = (h) => String(h).replace(/<[^>]+>/g, "").replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
-const blend = (a) => { const t = [15, 118, 110], v = t.map((x) => Math.round(255 + (x - 255) * a)); return v.map((x) => x.toString(16).padStart(2, "0")).join("").toUpperCase(); };
+const blend = (a) => { const t = [47, 75, 124], v = t.map((x) => Math.round(255 + (x - 255) * a)); return v.map((x) => x.toString(16).padStart(2, "0")).join("").toUpperCase(); };
 const NUM = "General", SGN = "+General;-General;0", PCT = "0%", PCT1 = "0.0%";
 
 function st({ sz = 9, b = false, c = "0F172A", bg = null, h = "left", wrap = false, i = false, bt = null, bb = null, bw = null } = {}) {
@@ -33,7 +33,7 @@ function st({ sz = 9, b = false, c = "0F172A", bg = null, h = "left", wrap = fal
   if (Object.keys(border).length) s.border = border;
   return s;
 }
-const TH = (h = "left") => st({ sz: 8, b: true, c: "#64748b", h, bb: ["medium", "#0f172a"] });
+const TH = (h = "left") => st({ sz: 8, b: true, c: "#64748b", h, bb: ["medium", "#1b2a49"] });
 const TD = (o = {}) => st({ bb: ["thin", "#f1f5f9"], ...o });
 const NOTE = st({ sz: 8, c: "#64748b", wrap: true, i: true });
 const textBar = (frac, n = 12) => { const k = Math.max(0, Math.min(n, Math.round((frac || 0) * n))); return "█".repeat(k) + "░".repeat(n - k); };
@@ -73,7 +73,7 @@ function header(g, m, W, big) {
   const p = m.focus, s = p ? statusOf(p, m.thisToday) : null;
   const scopeTxt = m.scope ? `Giai đoạn ${m.scope} · ${m.phases.find((x) => x.id === m.scope)?.name || ""}` : "Cả dự án";
   const R = Math.max(3, W - 4);
-  g.box(0, 0, 0, R - 1, "ARTIUS · BÁO CÁO TÌNH TRẠNG DỰ ÁN", st({ sz: 8, b: true, c: "#0f766e" }));
+  g.box(0, 0, 0, R - 1, "ARTIUS · BÁO CÁO TÌNH TRẠNG DỰ ÁN", st({ sz: 8, b: true, c: "#1b2a49" }));
   g.box(1, 0, 1, R - 1, `${m.project.code ? `${m.project.code} · ` : ""}${m.project.name}`, st({ sz: big ? 16 : 13, b: true }));
   g.height(1, big ? 24 : 20);
   g.box(2, 0, 2, R - 1, `Phạm vi: ${scopeTxt} · ${m.people.length} nhân sự · ${m.tasks.length} tác vụ · dữ liệu ${ddmm(m.firstDay)} – ${m.lastDay ? ddmmyyyy(m.lastDay) : ""}`, st({ c: "#64748b" }));
@@ -84,7 +84,7 @@ function header(g, m, W, big) {
 /* số mục: chữ số trong vòng tròn đặc (❶–❿, U+2776…277F) màu teal — Excel không vẽ được hình, đây là cách gần nhất với kiểu A của PDF */
 const DOT = (k) => String.fromCodePoint(0x2775 + Number(k));
 const title = (g, r, c, c2, k, text) => {
-  g.box(r, c, r, c2, `${DOT(k)}  ${text}`, st({ sz: 11, b: true, bg: "#f1f5f9", bb: ["medium", "#0f766e"] }));
+  g.box(r, c, r, c2, `${DOT(k)}  ${text}`, st({ sz: 11, b: true, bg: "#eef2f8", bb: ["medium", "#1b2a49"] }));
   g.height(r, 21); return r + 1;
 };
 
@@ -95,7 +95,7 @@ function sheet1(X, m) {
   const RC = LW + 2, RW = 8;                        // phải: bắt đầu sau một cột trống
   const W = RC + RW - 1;
   header(g, m, W, true);
-  if (m.unsentH) g.box(3, 0, 3, W, `${r1(m.unsentH)} h của ${m.unsentPeople} người đã chấm nhưng chưa gửi — chưa tính`, st({ c: "#b45309" }));
+  if (m.unsentH) g.box(3, 0, 3, W, `${r1(m.unsentH)} h của ${m.unsentPeople} người đã chấm nhưng chưa gửi — chưa tính`, st({ c: "#8a5a1f" }));
 
   /* 4 ô chỉ số */
   const used = m.scope ? p?.used || 0 : m.total, budget = m.budget;
@@ -103,12 +103,12 @@ function sheet1(X, m) {
   const runOut = p && p.rate && p.budget && p.budget - p.used > 0 ? Math.round(((p.budget - p.used) / p.rate) * 7) : null;
   const otp = (m.ot / (m.total || 1)) * 100, [otTxt, otCol] = otLevel(otp);
   const kpis = [
-    [`GIỜ ĐÃ DÙNG${m.scope ? ` · ${m.scope}` : ""}`, `${r1(used)} / ${budget ? `${r1(budget)} h` : "— h"}`, used > (budget || Infinity) ? "#be123c" : "#0f172a",
+    [`GIỜ ĐÃ DÙNG${m.scope ? ` · ${m.scope}` : ""}`, `${r1(used)} / ${budget ? `${r1(budget)} h` : "— h"}`, used > (budget || Infinity) ? "#9a3b3b" : "#0f172a",
       `${budget ? `${Math.round((used / budget) * 100)}% dự kiến · ` : "chưa đặt giờ dự kiến · "}${sOf[0]}${budget ? `  ${textBar(used / budget, 10)}` : ""}`],
-    [`CÒN LẠI${p ? ` · ${p.id}` : ""}`, p && p.budget ? `${r1(p.budget - p.used)} h` : "—", p && p.budget && p.budget - p.used < 0 ? "#be123c" : "#0f172a",
+    [`CÒN LẠI${p ? ` · ${p.id}` : ""}`, p && p.budget ? `${r1(p.budget - p.used)} h` : "—", p && p.budget && p.budget - p.used < 0 ? "#9a3b3b" : "#0f172a",
       `${runOut != null ? `≈ ${runOut} ngày theo nhịp ${r1(p.rate)} h/tuần` : p?.rate ? `nhịp ${r1(p.rate)} h/tuần` : "chưa đủ dữ liệu nhịp"} · ${p?.deadline ? `hạn ${ddmmyyyy(p.deadline)}${p.fc ? (p.deadline < today ? " · quá hạn" : p.fc.gap > 0 ? ` · thiếu ~${r1(p.fc.gap)} h` : " · đủ giờ") : ""}` : "chưa đặt hạn"}`],
     ["SO VỚI KẾ HOẠCH", m.hasPlan && m.nPastWeeks ? `${m.actualDone - m.planDone > 0 ? "+" : ""}${r1(m.actualDone - m.planDone)} h (${m.actualDone >= m.planDone ? "+" : "−"}${m.planDone ? Math.round((Math.abs(m.actualDone - m.planDone) / m.planDone) * 100) : 0}%)` : "—",
-      m.hasPlan && m.nPastWeeks ? (m.actualDone > m.planDone ? "#be123c" : "#0f766e") : "#94a3b8",
+      m.hasPlan && m.nPastWeeks ? (m.actualDone > m.planDone ? "#9a3b3b" : "#2f6f55") : "#94a3b8",
       m.hasPlan && m.nPastWeeks ? `thực tế ${r1(m.actualDone)} / kế hoạch ${r1(m.planDone)} h sau ${m.nPastWeeks} tuần` : "chưa có kế hoạch cho dự án"],
     ["TĂNG CA", `${r1(m.ot)} h  ${m.total ? Math.round(otp) : 0}%`, "#0f172a", `${otTxt} (0–15%)`],
   ];
@@ -129,14 +129,14 @@ function sheet1(X, m) {
   m.weekLabels.forEach((w, i) => g.put(r, 1 + i, w, TH("center")));
   r++;
   g.put(r, 0, "Thực tế", TD({ sz: 8 }));
-  m.weekRows.actual.forEach((v, i) => g.put(r, 1 + i, r1(v), TD({ b: true, h: "center", bg: i === 0 && m.earlier ? "#ccfbf1" : null }), NUM));
+  m.weekRows.actual.forEach((v, i) => g.put(r, 1 + i, r1(v), TD({ b: true, h: "center", bg: i === 0 && m.earlier ? "#e8edf5" : null }), NUM));
   r++;
   if (m.hasPlan) {
-    g.put(r, 0, "Kế hoạch", TD({ sz: 8, c: "#0369a1" }));
-    m.weekRows.plan.forEach((v, i) => g.put(r, 1 + i, r1(v), TD({ h: "center", c: "#0369a1" }), NUM));
+    g.put(r, 0, "Kế hoạch", TD({ sz: 8, c: "#6b7f99" }));
+    m.weekRows.plan.forEach((v, i) => g.put(r, 1 + i, r1(v), TD({ h: "center", c: "#6b7f99" }), NUM));
     r++;
     g.put(r, 0, "Chênh lũy kế", TD({ sz: 8 }));
-    m.weekRows.cum.forEach((v, i) => g.put(r, 1 + i, v == null ? "·" : r1(v), TD({ b: true, h: "center", c: v == null ? "#94a3b8" : v > 0 ? "#be123c" : "#0f766e" }), v == null ? undefined : SGN));
+    m.weekRows.cum.forEach((v, i) => g.put(r, 1 + i, v == null ? "·" : r1(v), TD({ b: true, h: "center", c: v == null ? "#94a3b8" : v > 0 ? "#9a3b3b" : "#2f6f55" }), v == null ? undefined : SGN));
     r++;
   }
   if (m.earlier) { g.box(r, 0, r, LW, `"Trước đó" = gộp các tuần trước ${m.weekLabels[1]}.`, NOTE); r++; }
@@ -144,7 +144,7 @@ function sheet1(X, m) {
   r = title(g, r, 0, LW, "2", "Nhận định chính");
   insights(m).slice(0, 7).forEach((x, i) => {
     const t = strip(x);
-    g.box(r, 0, r, LW, `${i + 1}. ${t}`, st({ wrap: true, c: /^Quá hạn|Vượt định mức/.test(t) ? "#be123c" : "#0f172a" }));
+    g.box(r, 0, r, LW, `${i + 1}. ${t}`, st({ wrap: true, c: /^Quá hạn|Vượt định mức/.test(t) ? "#9a3b3b" : "#0f172a" }));
     g.height(r, Math.max(15, Math.ceil(t.length / Math.max(40, LW * 9 + 10)) * 13));
     r++;
   });
@@ -176,7 +176,7 @@ function sheet1(X, m) {
     g.put(q, RC + 3, r1(x.used), TD({ h: "right" }), NUM);
     g.put(q, RC + 4, x.budget ? r1(x.budget) : "—", TD({ h: "right" }), NUM);
     const late = x.deadline && x.open && x.deadline < today;
-    g.put(q, RC + 5, x.deadline ? `${ddmmyyyy(x.deadline)}${late ? ` (quá ${Math.round((new Date(today) - new Date(x.deadline)) / 864e5)} ngày)` : ""}` : "—", TD({ h: "right", c: late ? "#be123c" : "#0f172a" }));
+    g.put(q, RC + 5, x.deadline ? `${ddmmyyyy(x.deadline)}${late ? ` (quá ${Math.round((new Date(today) - new Date(x.deadline)) / 864e5)} ngày)` : ""}` : "—", TD({ h: "right", c: late ? "#9a3b3b" : "#0f172a" }));
     const ok = x.pctTime != null && x.pctUsed != null;
     g.put(q, RC + 6, ok ? Math.min(100, Math.max(0, x.pctTime)) / 100 : "—", TD({ h: "right" }), ok ? PCT : undefined);
     g.put(q, RC + 7, ok ? x.pctUsed / 100 : "—", TD({ h: "right" }), ok ? PCT : undefined);
@@ -190,7 +190,7 @@ function sheet1(X, m) {
   const dh = ["Phòng ban › Bộ phận", "Người", "Giờ", "%", ...(m.hasPlan ? ["K.hoạch", "Chênh"] : []), ...(showQ ? ["Đ.mức"] : []), "T.ca"];
   dh.forEach((h, i) => g.put(q, RC + i, h, TH(i ? "right" : "left")));
   q++;
-  const DK = { bg: "#0f172a", c: "#ffffff", b: true };
+  const DK = { bg: "#1b2a49", c: "#ffffff", b: true };
   for (const d of m.depts) {
     let c = RC;
     g.put(q, c++, `PHÒNG ${d.name.toUpperCase()}`, st(DK));
@@ -213,9 +213,9 @@ function sheet1(X, m) {
       g.put(q, c++, sh, TD({ h: "right" }), PCT);
       if (m.hasPlan) {
         g.put(q, c++, r1(t.plan || 0), TD({ h: "right" }), NUM);
-        g.put(q, c++, r1(t.actualDone - (t.plan || 0)), TD({ h: "right", c: t.actualDone > (t.plan || 0) ? "#be123c" : "#0f766e" }), SGN);
+        g.put(q, c++, r1(t.actualDone - (t.plan || 0)), TD({ h: "right", c: t.actualDone > (t.plan || 0) ? "#9a3b3b" : "#2f6f55" }), SGN);
       }
-      if (showQ) g.put(q, c++, t.quota != null ? `${t.quota}%${qo ? " ▲" : ""}` : "—", TD({ h: "right", c: qo ? "#be123c" : "#0f172a" }));
+      if (showQ) g.put(q, c++, t.quota != null ? `${t.quota}%${qo ? " ▲" : ""}` : "—", TD({ h: "right", c: qo ? "#9a3b3b" : "#0f172a" }));
       g.put(q, c++, t.ot ? r1(t.ot) : "—", TD({ h: "right" }), t.ot ? NUM : undefined);
       q++;
     }
@@ -231,7 +231,7 @@ function sheet1(X, m) {
     g.put(q, RC + 6, h / (m.total || 1), TD({ h: "right" }), PCT);
     q++;
   };
-  m.groups.slice(0, 7).forEach((x) => grow(x.name, `${x.n} tác vụ`, x.h, x.h / gmax, "#14b8a6"));
+  m.groups.slice(0, 7).forEach((x) => grow(x.name, `${x.n} tác vụ`, x.h, x.h / gmax, "#2f4b7c"));
   const gRest = m.groups.slice(7);
   if (gRest.length) grow(`${gRest.length} nhóm khác`, `${gRest.reduce((a, x) => a + x.n, 0)} tác vụ`, gRest.reduce((a, x) => a + x.h, 0), null, "#94a3b8");
   if (m.ot) grow("Tăng ca", `${m.bands.length} khung giờ`, m.ot, m.ot / gmax, "#94a3b8");
@@ -255,7 +255,7 @@ function sheet2(X, m) {
   g.put(r, C.tk, "Tác vụ chính", TH());
   r++;
   const vmax = Math.max(1, ...m.people.flatMap((p) => p.weeks));
-  const DK = { bg: "#0f172a", c: "#ffffff", b: true };
+  const DK = { bg: "#1b2a49", c: "#ffffff", b: true };
   for (const d of m.depts) {
     g.put(r, 0, `PHÒNG ${d.name.toUpperCase()}`, st(DK));
     d.teams.reduce((acc, t) => acc.map((v, i) => v + t.weeks[i]), Array(n).fill(0)).forEach((v, i) => g.put(r, 1 + i, r1(v), st({ ...DK, h: "center", bw: 1 }), NUM));
@@ -308,7 +308,7 @@ function sheet2(X, m) {
       g.put(r, tc, r1(o.h), TD({ h: "right", b: true }), NUM);
       r++;
     }
-    const sum = st({ b: true, bt: ["medium", "#0f172a"], h: "right" });
+    const sum = st({ b: true, bt: ["medium", "#1b2a49"], h: "right" });
     g.put(r, 0, "Tổng", { ...sum, alignment: { horizontal: "left", vertical: "center" } });
     m.bands.forEach((b, i) => g.box(r, 1 + i * 2, r, 2 + i * 2, r1(m.otByTask.reduce((a, o) => a + (o.b[b.k] || 0), 0)), sum, NUM));
     g.put(r, tc, r1(m.ot), sum, NUM);
@@ -379,7 +379,7 @@ function sheet3(X, m) {
       });
       g.put(r, CT, r1(t.h), TD({ h: "right", b: true }), NUM);
       g.put(r, CP, t.h / (m.total || 1), TD({ h: "right" }), t.h / (m.total || 1) < 0.1 ? PCT1 : PCT);
-      g.put(r, CB, textBar(t.h / tmax, 10), TD({ sz: 7, c: t.rank <= 10 ? "#14b8a6" : "#94a3b8" }));
+      g.put(r, CB, textBar(t.h / tmax, 10), TD({ sz: 7, c: t.rank <= 10 ? "#2f4b7c" : "#94a3b8" }));
       r++;
     }
   }
@@ -392,7 +392,7 @@ function sheet3(X, m) {
     g.put(r, CB, "", st(GR));
     r++;
   }
-  const SUM = st({ b: true, bt: ["medium", "#0f172a"], h: "center" });
+  const SUM = st({ b: true, bt: ["medium", "#1b2a49"], h: "center" });
   g.put(r, 0, "", SUM); g.put(r, 1, "Tổng", { ...SUM, alignment: { horizontal: "left", vertical: "center" } });
   cols.forEach((c, i) => g.put(r, 2 + i, r1(c.total), SUM, NUM));
   g.put(r, CT, r1(m.total), { ...SUM, alignment: { horizontal: "right", vertical: "center" } }, NUM);
