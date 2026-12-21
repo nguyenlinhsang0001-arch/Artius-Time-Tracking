@@ -10,6 +10,7 @@
        (mục 1, KPI "So với kế hoạch", nhận định). Tab Kế hoạch › So với thực tế giữ nguyên cách tính riêng.
      · (bổ sung tại chỗ) Báo cáo trang 2: mục 7 (cột chồng) và mục 8 (bảng nhân sự) dùng CHUNG một bảng → cột biểu đồ thẳng hàng cột kỳ;
        ô heatmap tô theo màu bộ phận; cột Tổng của từng người có thanh giờ (phần đậm = tăng ca).
+       Bỏ cột "Tăng ca" và "Tác vụ chính" ở mục 8 (PDF + Excel) — tăng ca xem mục 10, tác vụ xem mục 9.
    Mới ở v13.84 — BÁO CÁO PDF TỪNG DỰ ÁN + Quản lý dự án & hạn giai đoạn (bước 7/11; "chỉ Admin thấy tab Tài khoản" dời sang v13.85).
      · Dashboard › Tiến độ dự án › khung chi tiết giai đoạn › nút "PDF" (chỉ Admin / BOD): chọn Cả dự án / chỉ giai đoạn đang xem →
        hộp thoại In → "Lưu dưới dạng PDF". 3 trang A4 ngang (features/report/): 1 Tổng quan (số chính, tuần thực tế vs kế hoạch,

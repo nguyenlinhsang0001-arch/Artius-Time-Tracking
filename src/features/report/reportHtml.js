@@ -198,7 +198,7 @@ function page2(m) {
   const vmax = Math.max(1, ...m.people.flatMap((p) => p.per)), hmax = Math.max(1, ...m.people.map((p) => p.h));
   const bl = (i) => (brk.has(i) ? "border-left:1.5px dashed #94a3b8;" : "");
   const lab = (w, i) => (showN || i === 0 || brk.has(i) ? w : w.slice(0, 2));
-  const NR = 5;   // số cột sau các cột kỳ: Tổng · % dự án · % bộ phận · Tăng ca · Tác vụ chính
+  const NR = 3;   // số cột sau các cột kỳ: Tổng · % dự án · % bộ phận (tăng ca thể hiện ở phần đậm của thanh Tổng)
   /* mục 7: cột chồng trong từng ô kỳ */
   const tot = L.map((_, i) => m.teams.reduce((a, t) => a + t.per[i], 0)), tmx = Math.max(1, ...tot), BH = 140;
   const bars = L.map((_, i) => {
@@ -209,29 +209,27 @@ ${showN && tot[i] ? `<div style="text-align:center;font-size:9px;font-weight:700
   }).join("");
   const leg = m.teams.map((t) => `<div style="display:flex;align-items:center;gap:5px;margin-top:2px"><span style="width:9px;height:9px;border-radius:2px;background:${t.color[0]}"></span>${E(t.name)} <span class="muted mono">${f(t.h)} h · ${pct(t.h, m.total)}</span></div>`).join("");
   const chartRow = `<tr class="ch"><td style="vertical-align:bottom;font-size:9px;color:#64748b;border-bottom:1.2px solid #94a3b8">Giờ / ${U}${showN ? "" : `<div>cao nhất ${f(tmx)} h</div>`}</td>${bars}<td colspan="${NR}" style="vertical-align:bottom;padding-left:14px;font-size:9px">${leg}</td></tr>`;
-  const head = `<tr><th></th>${L.map((w, i) => `<th class="c" style="${bl(i)}letter-spacing:0;padding:3px 1px;${showN ? "" : "font-size:7.5px"}">${E(lab(w, i))}</th>`).join("")}<th class="r">Tổng</th><th class="r">% dự án</th><th class="r">% bộ phận</th><th class="r">Tăng ca</th><th style="width:${n > 16 ? 160 : 190}px">Tác vụ chính</th></tr>`;
+  const head = `<tr><th></th>${L.map((w, i) => `<th class="c" style="${bl(i)}letter-spacing:0;padding:3px 1px;${showN ? "" : "font-size:7.5px"}">${E(lab(w, i))}</th>`).join("")}<th class="r">Tổng</th><th class="r">% dự án</th><th class="r">% bộ phận</th></tr>`;
   const cell = (v, st) => `<td class="w" style="${st}">${showN ? (v ? f(v) : "·") : ""}</td>`;
   const rows = [];
   m.depts.forEach((d) => {
     const dp = d.teams.reduce((acc, t) => acc.map((v, i) => v + t.per[i]), Array(n).fill(0));
-    rows.push(`<tr class="dept"><td>PHÒNG ${E(d.name.toUpperCase())}</td>${dp.map((v, i) => cell(v, `${bl(i)}background:#1b2a49;color:#fff`)).join("")}<td class="r mono">${f(d.h)}</td><td class="r mono">${pct(d.h, m.total)}</td><td></td><td class="r mono">${f(d.ot)}</td><td></td></tr>`);
+    rows.push(`<tr class="dept"><td>PHÒNG ${E(d.name.toUpperCase())}</td>${dp.map((v, i) => cell(v, `${bl(i)}background:#1b2a49;color:#fff`)).join("")}<td class="r mono">${f(d.h)}</td><td class="r mono">${pct(d.h, m.total)}</td><td></td></tr>`);
     d.teams.forEach((t) => {
       const [c, bg] = t.color;
-      rows.push(`<tr class="team"><td style="background:${bg};color:${c}"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${c};margin-right:5px"></span>${E(t.name)}</td>${t.per.map((v, i) => cell(v, `${bl(i)}background:${bg};color:${c}`)).join("")}<td class="r mono" style="background:${bg}">${f(t.h)}</td><td class="r mono" style="background:${bg}">${pct(t.h, m.total)}</td><td style="background:${bg}"></td><td class="r mono" style="background:${bg}">${t.ot ? f(t.ot) : "—"}</td><td style="background:${bg}"></td></tr>`);
+      rows.push(`<tr class="team"><td style="background:${bg};color:${c}"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${c};margin-right:5px"></span>${E(t.name)}</td>${t.per.map((v, i) => cell(v, `${bl(i)}background:${bg};color:${c}`)).join("")}<td class="r mono" style="background:${bg}">${f(t.h)}</td><td class="r mono" style="background:${bg}">${pct(t.h, m.total)}</td><td style="background:${bg}"></td></tr>`);
       t.mem.forEach((p) => {
-        const tt = Object.entries(p.tasks).filter(([k]) => k !== "__ot__").sort((a, b) => b[1] - a[1]).slice(0, 2)
-          .map(([k, h]) => `${E(m.tasks.find((x) => x.id === k)?.name || "(tác vụ đã xoá)")} <span class="muted">${f(h)}</span>`).join(" · ");
         const w1 = (p.h / hmax) * 100, w2 = (p.ot / hmax) * 100;
         const hc = (v, i) => { if (!v) return cell(v, `${bl(i)}color:#cbd5e1`); const a = 0.12 + 0.83 * Math.min(1, v / vmax); return cell(v, `${bl(i)}background:${tint(c, a)};color:${a > 0.5 ? "#fff" : "#0f172a"}`); };
         rows.push(`<tr><td style="padding-left:14px;white-space:nowrap"><b>${E(p.name)}</b></td>${p.per.map(hc).join("")}
-<td class="r mono" style="min-width:118px"><div style="display:flex;align-items:center;gap:6px"><span style="flex:1;height:8px;position:relative;background:#eef2f8;border-radius:2px"><span style="position:absolute;left:0;top:0;bottom:0;width:${w1.toFixed(1)}%;background:${tint(c, 0.45)};border-radius:2px"></span>${p.ot ? `<span style="position:absolute;top:0;bottom:0;left:${(w1 - w2).toFixed(1)}%;width:${w2.toFixed(1)}%;background:${c}"></span>` : ""}</span><b>${f(p.h)}</b></div></td><td class="r mono">${pct(p.h, m.total)}</td><td class="r mono muted">${pct(p.h, t.h)}</td><td class="r mono">${p.ot ? f(p.ot) : "—"}</td><td style="font-size:9px;line-height:1.3">${tt}</td></tr>`);
+<td class="r mono" style="min-width:118px"><div style="display:flex;align-items:center;gap:6px"><span style="flex:1;height:8px;position:relative;background:#eef2f8;border-radius:2px"><span style="position:absolute;left:0;top:0;bottom:0;width:${w1.toFixed(1)}%;background:${tint(c, 0.45)};border-radius:2px"></span>${p.ot ? `<span style="position:absolute;top:0;bottom:0;left:${(w1 - w2).toFixed(1)}%;width:${w2.toFixed(1)}%;background:${c}"></span>` : ""}</span><b>${f(p.h)}</b></div></td><td class="r mono">${pct(p.h, m.total)}</td><td class="r mono muted">${pct(p.h, t.h)}</td></tr>`);
       });
     });
   });
   const h8 = `<tr><td colspan="${n + 1 + NR}" style="padding:14px 0 2px;border:0"><h2 style="margin:0"><span class="k">8</span>Nhân sự theo ${U}</h2></td></tr>`;
   const note = `<div class="note">${showN ? "" : "Ô càng đậm càng nhiều giờ; số từng ô xem ở file Excel. "}Thanh ở cột Tổng: giờ của người đó so với người nhiều giờ nhất; phần đậm cuối thanh = tăng ca.</div>`;
   return `<h2><span class="k">7</span>Giờ theo ${U} · cả dự án ${n ? `(${E(L[0])} – ${E(L[n - 1])})` : ""}</h2>
-<table class="g p2t" style="table-layout:fixed"><colgroup><col style="width:165px">${L.map(() => "<col>").join("")}<col style="width:128px"><col style="width:52px"><col style="width:66px"><col style="width:54px"><col style="width:${n > 16 ? 150 : 180}px"></colgroup><tbody>${chartRow}${head.replace("<tr>", '<tr class="lab">').replace(/<th class="r">Tổng<\/th>.*<\/tr>$/, `<th colspan="${NR}"></th></tr>`)}${h8}${head}${rows.join("")}</tbody></table>${note}`;
+<table class="g p2t" style="table-layout:fixed"><colgroup><col style="width:165px">${L.map(() => "<col>").join("")}<col style="width:190px"><col style="width:60px"><col style="width:72px"></colgroup><tbody>${chartRow}${head.replace("<tr>", '<tr class="lab">').replace(/<th class="r">Tổng<\/th>.*<\/tr>$/, `<th colspan="${NR}"></th></tr>`)}${h8}${head}${rows.join("")}</tbody></table>${note}`;
 }
 
 /* mục 10 — tăng ca gộp (cuối trang 3) */

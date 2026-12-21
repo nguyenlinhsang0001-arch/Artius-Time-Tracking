@@ -250,8 +250,8 @@ function sheet1(X, m) {
 function sheet2(X, m) {
   const L = m.per.labels, n = L.length, U = m.per.unit;
   const g = makeGrid();
-  const C = { tot: n + 1, pp: n + 2, pt: n + 3, ot: n + 4, tk: n + 5 };
-  const W = C.tk;
+  const C = { tot: n + 1, pp: n + 2, pt: n + 3 };   // không còn cột Tăng ca / Tác vụ chính (tăng ca xem mục 10)
+  const W = C.pt;
   let r = 0;
   /* mục 7 — giờ mỗi kỳ theo bộ phận (số liệu của biểu đồ cột chồng trong PDF) */
   r = title(g, r, 0, W, "7", `Giờ theo ${U} · cả dự án${n ? ` (${L[0]} – ${L[n - 1]})` : ""}`);
@@ -274,8 +274,7 @@ function sheet2(X, m) {
   const hr = r;
   g.put(r, 0, "", TH());
   L.forEach((w, i) => g.put(r, 1 + i, w, TH("center")));
-  [["Tổng", C.tot], ["% dự án", C.pp], ["% bộ phận", C.pt], ["Tăng ca", C.ot]].forEach(([h, c]) => g.put(r, c, h, TH("right")));
-  g.put(r, C.tk, "Tác vụ chính", TH());
+  [["Tổng", C.tot], ["% dự án", C.pp], ["% bộ phận", C.pt]].forEach(([h, c]) => g.put(r, c, h, TH("right")));
   r++;
   const vmax = Math.max(1, ...m.people.flatMap((p) => p.per));
   const DK = { bg: "#1b2a49", c: "#ffffff", b: true };
@@ -285,8 +284,6 @@ function sheet2(X, m) {
     g.put(r, C.tot, r1(d.h), st({ ...DK, h: "right" }), NUM);
     g.put(r, C.pp, d.h / (m.total || 1), st({ ...DK, h: "right" }), PCT);
     g.put(r, C.pt, "", st(DK));
-    g.put(r, C.ot, r1(d.ot), st({ ...DK, h: "right" }), NUM);
-    g.put(r, C.tk, "", st(DK));
     r++;
     for (const t of d.teams) {
       const [c, bg] = t.color, TS = { bg, c, b: true };
@@ -295,8 +292,6 @@ function sheet2(X, m) {
       g.put(r, C.tot, r1(t.h), st({ ...TS, h: "right" }), NUM);
       g.put(r, C.pp, t.h / (m.total || 1), st({ ...TS, h: "right" }), PCT);
       g.put(r, C.pt, "", st(TS));
-      g.put(r, C.ot, t.ot ? r1(t.ot) : "—", st({ ...TS, h: "right" }), t.ot ? NUM : undefined);
-      g.put(r, C.tk, "", st(TS));
       r++;
       for (const p of t.mem) {
         g.put(r, 0, `   ${p.name}`, TD({ b: false }));
@@ -307,16 +302,12 @@ function sheet2(X, m) {
         g.put(r, C.tot, r1(p.h), TD({ h: "right", b: true }), NUM);
         g.put(r, C.pp, p.h / (m.total || 1), TD({ h: "right" }), PCT);
         g.put(r, C.pt, p.h / (t.h || 1), TD({ h: "right", c: "#64748b" }), PCT);
-        g.put(r, C.ot, p.ot ? r1(p.ot) : "—", TD({ h: "right" }), p.ot ? NUM : undefined);
-        const tt = Object.entries(p.tasks).filter(([k]) => k !== "__ot__").sort((a, b) => b[1] - a[1]).slice(0, 2)
-          .map(([k, h]) => `${m.tasks.find((x) => x.id === k)?.name || "(tác vụ đã xoá)"} ${r1(h)}`).join(" · ");
-        g.put(r, C.tk, tt ? `   ${tt}` : "", TD({ sz: 8 }));
         r++;
       }
     }
   }
 
-  const widths = [34, ...L.map(() => (n > 16 ? 6.5 : 7.5)), 9, 9, 10, 9, 46];
+  const widths = [34, ...L.map(() => (n > 16 ? 6.5 : 7.5)), 9, 9, 10];
   return { ws: toSheet(X, g, widths), freeze: { row: hr + 1, col: 1 } };
 }
 
