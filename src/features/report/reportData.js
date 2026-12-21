@@ -148,6 +148,7 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
       const bt = taskById.get(r.task_id), bk = bt ? otBandKey(bt) : `?${r.task_id}`;
       if (!bands.has(bk)) bands.set(bk, bt ? otText(bt) : "(khung đã xoá)");
       const o = otMap.get(r.ot_for) || { forId: r.ot_for, b: {}, h: 0 }; add(o.b, bk, h); o.h += h; otMap.set(r.ot_for, o);
+      p.otT = p.otT || {}; const pt = p.otT[r.ot_for || ""] || (p.otT[r.ot_for || ""] = { b: {}, h: 0 }); add(pt.b, bk, h); pt.h += h;   // tăng ca người × tác vụ × khung
       add(p.tasks, "__ot__", h);
     } else {
       add(p.tasks, r.task_id, h);
@@ -183,6 +184,10 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
   const groupOrder = [...new Set(taskList.map((t) => t.group))]
     .map((g) => ({ name: g, h: taskList.filter((t) => t.group === g).reduce((a, t) => a + t.h, 0), n: taskList.filter((t) => t.group === g).length }))
     .sort((a, b) => b.h - a.h);
+  const otName = (fid) => { const t = fid ? taskById.get(fid) : null; return fid ? (t ? taskText(t) : "(tác vụ đã xoá)") : "Chưa rõ tác vụ"; };
+  /* bảng tăng ca gộp: mỗi người (nhiều giờ trước) → các tác vụ (nhiều giờ trước) × khung giờ */
+  const otPeople = [...ppl.values()].filter((p) => p.ot).sort((a, b) => b.ot - a.ot)
+    .map((p) => ({ key: p.key, name: p.name, team: p.team, h: p.ot, rows: Object.entries(p.otT || {}).map(([fid, v]) => ({ name: otName(fid), b: v.b, h: v.h })).sort((a, b) => b.h - a.h) }));
   const otByTask = [...otMap.values()].map((o) => { const t = o.forId ? taskById.get(o.forId) : null; return { ...o, name: o.forId ? (t ? taskText(t) : "(tác vụ đã xoá)") : "Chưa rõ tác vụ" }; })
     .sort((a, b) => b.h - a.h);
 
@@ -196,7 +201,7 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
     client: project.client || "", pm: project.pm ? empById.get(project.pm)?.name || "(nhân sự đã xoá)" : "",
     phases, inScope, focus, total, budget, rate, ot,
     weekLabels, weekRows, earlier, shownWeeks, allWeeks, hasPlan, planDone, actualDone, nPastWeeks: pastWeeks.length,
-    depts, teams, people, otherDepts, tasks: taskList, groups: groupOrder, otByTask, bands: [...bands.entries()].map(([k, label]) => ({ k, label })),
+    depts, teams, people, otherDepts, tasks: taskList, groups: groupOrder, otByTask, otPeople, bands: [...bands.entries()].map(([k, label]) => ({ k, label })),
     unsentH, unsentPeople, revs: src.revs, firstDay: rows[0]?.ngay || "", lastDay: rows[rows.length - 1]?.ngay || "",
   };
 }

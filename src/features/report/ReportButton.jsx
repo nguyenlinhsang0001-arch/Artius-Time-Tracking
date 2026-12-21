@@ -2,13 +2,12 @@
    Bấm → chọn phạm vi (cả dự án / chỉ giai đoạn đang xem) → lấy số liệu (reportData) →
      · Tạo PDF: dựng trang (reportHtml) → hộp thoại In (A4 ngang, in màu)
      · Xuất Excel: cùng số liệu, cùng bố cục 3 sheet (reportXlsx) → tải file .xlsx
-   Tên file cả hai: yymmdd_Report_<mã>_<tên không dấu>_<giai đoạn | All> (reportName). */
+   Tên file cả hai: <mã>_PSR_<tên không dấu>_dd-mm-yyyy (reportName). */
 import React, { useEffect, useRef, useState } from "react";
 import { FileDown, FileSpreadsheet, Loader2 } from "lucide-react";
 import { buildReport, fetchReportSource } from "./reportData.js";
 import { reportHtml } from "./reportHtml.js";
 import { printHtml } from "./printReport.js";
-import { reportFileName } from "./reportName.js";
 import { downloadReportXlsx } from "./reportXlsx.js";
 import { currentUser } from "../../auth.js";
 
@@ -38,7 +37,6 @@ export function ReportButton({ cfg, project, phase, flash }) {
       flash?.(`Chưa tạo được báo cáo: ${String(e?.message || e)}`, "err");
     } finally { setBusy(""); }
   };
-  const fileName = reportFileName({ project, scope: scope || null, now: new Date() });
 
   return (
     <div ref={box} className="relative">
@@ -51,8 +49,6 @@ export function ReportButton({ cfg, project, phase, flash }) {
           <div className="mb-2 text-[12px] font-medium text-slate-200">Báo cáo · {project.code ? `${project.code} · ` : ""}{project.name}</div>
           <label className="flex cursor-pointer items-center gap-2 py-1 text-slate-300"><input type="radio" checked={scope === ""} onChange={() => setScope("")} /> Cả dự án (mọi giai đoạn)</label>
           {phase && <label className="flex cursor-pointer items-center gap-2 py-1 text-slate-300"><input type="radio" checked={scope === phase.id} onChange={() => setScope(phase.id)} /> Chỉ {phase.id} · {phase.name} <span className="text-[11px] text-slate-500">(có định mức %)</span></label>}
-          <p className="mt-2 text-[11.5px] leading-snug text-slate-500">PDF: A4 ngang, in màu. Hộp thoại In mở ra → Đích <b className="text-slate-400">Lưu dưới dạng PDF</b>.</p>
-          <p className="mt-1 break-all text-[11px] leading-snug text-slate-500">Tên file: <span className="text-slate-400">{fileName}</span></p>
           <button onClick={() => run("pdf")} disabled={!!busy} className="mt-2 flex h-9 w-full items-center justify-center gap-2 rounded-md bg-teal-600 text-sm font-medium text-white hover:bg-teal-500 disabled:opacity-60">
             {busy === "pdf" ? <><Loader2 size={14} className="animate-spin" /> Đang lấy số liệu…</> : <><FileDown size={14} /> Tạo PDF</>}
           </button>

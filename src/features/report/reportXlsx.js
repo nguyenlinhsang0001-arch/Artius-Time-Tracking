@@ -152,6 +152,10 @@ function sheet1(X, m) {
   if (Array.isArray(m.revs) && m.revs.length) {
     r++;
     r = title(g, r, 0, LW, "3", `Lịch sử đổi hạn (${m.revs.length} lần)`);
+    { const half = Math.max(2, Math.floor(LW / 2));
+      g.put(r, 0, "Ngày đổi", TH()); g.put(r, 1, "GĐ", TH()); g.box(r, 2, r, Math.min(half + 1, LW), "Hạn cũ → Hạn mới", TH());
+      if (half + 2 <= LW) g.box(r, half + 2, r, LW, "Lý do · Người đổi", TH());
+      r++; }
     m.revs.slice(0, 4).forEach((x) => {
       const half = Math.max(2, Math.floor(LW / 2));
       g.put(r, 0, ddmmyyyy(String(x.at).slice(0, 10)), TD({ c: "#64748b" }));
@@ -222,7 +226,7 @@ function sheet1(X, m) {
     }
   }
   q += 1;
-  q = title(g, q, RC, W, String(nRev + 5), `Tác vụ theo nhóm tác vụ · ${m.tasks.length} tác vụ`);
+  q = title(g, q, RC, W, String(nRev + 5), "Tác vụ theo nhóm");
   const gmax = Math.max(1, ...m.groups.map((x) => x.h));
   const grow = (name, nTxt, h, frac, col) => {
     g.box(q, RC, q, RC + 1, name, TD());
@@ -297,36 +301,30 @@ function sheet2(X, m) {
 
   if (m.ot) {
     const pc = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "—");
-    r = title(g, r, 0, W, "8", `Tăng ca theo tác vụ · ${r1(m.ot)} h (${pc(m.ot, m.total)})`);
-    g.put(r, 0, "Tác vụ", TH());
-    m.bands.forEach((b, i) => g.box(r, 1 + i * 2, r, 2 + i * 2, b.label, TH("right")));
-    const tc = 1 + m.bands.length * 2;
-    g.put(r, tc, "Tổng", TH("right"));
+    /* mục 8 — tăng ca gộp: Nhân sự / Bộ phận / Tác vụ / OT1 / OT2 … / Tổng */
+    r = title(g, r, 0, W, "8", `Tăng ca · ${r1(m.ot)} h (${pc(m.ot, m.total)})`);
+    const TC0 = 3, TC1 = 8, bc = (i) => TC1 + 1 + i * 2, tc = TC1 + 1 + m.bands.length * 2;
+    g.put(r, 0, "Nhân sự", TH());
+    g.box(r, 1, r, 2, "Bộ phận", TH());
+    g.box(r, TC0, r, TC1, "Tác vụ", TH());
+    m.bands.forEach((b, i) => g.box(r, bc(i), r, bc(i) + 1, `OT${i + 1} (${b.label})`, TH("right")));
+    g.box(r, tc, r, tc + 1, "Tổng", TH("right"));
     r++;
-    for (const o of m.otByTask) {
-      g.put(r, 0, o.name, TD());
-      m.bands.forEach((b, i) => g.box(r, 1 + i * 2, r, 2 + i * 2, o.b[b.k] ? r1(o.b[b.k]) : "—", TD({ h: "right" }), o.b[b.k] ? NUM : undefined));
-      g.put(r, tc, r1(o.h), TD({ h: "right", b: true }), NUM);
-      r++;
+    for (const p of m.otPeople) {
+      const r0 = r;
+      for (const o of p.rows) {
+        g.box(r, TC0, r, TC1, o.name, TD());
+        m.bands.forEach((b, i) => g.box(r, bc(i), r, bc(i) + 1, o.b[b.k] ? r1(o.b[b.k]) : "—", TD({ h: "right" }), o.b[b.k] ? NUM : undefined));
+        g.box(r, tc, r, tc + 1, r1(o.h), TD({ h: "right", b: true }), NUM);
+        r++;
+      }
+      g.box(r0, 0, r - 1, 0, p.name, { ...TD({ b: true }), alignment: { vertical: "top", wrapText: true } });
+      g.box(r0, 1, r - 1, 2, p.team, { ...TD(), alignment: { vertical: "top" } });
     }
     const sum = st({ b: true, bt: ["medium", "#1b2a49"], h: "right" });
-    g.put(r, 0, "Tổng", { ...sum, alignment: { horizontal: "left", vertical: "center" } });
-    m.bands.forEach((b, i) => g.box(r, 1 + i * 2, r, 2 + i * 2, r1(m.otByTask.reduce((a, o) => a + (o.b[b.k] || 0), 0)), sum, NUM));
-    g.put(r, tc, r1(m.ot), sum, NUM);
-    r += 2;
-    r = title(g, r, 0, W, "9", "Tăng ca theo người");
-    g.put(r, 0, "Nhân sự", TH());
-    g.box(r, 1, r, 2, "Bộ phận", TH("right"));
-    g.box(r, 3, r, 4, "Giờ", TH("right"));
-    g.box(r, 5, r, 6, "% giờ người đó", TH("right"));
-    r++;
-    [...m.people].filter((p) => p.ot).sort((a, b) => b.ot - a.ot).forEach((p) => {
-      g.put(r, 0, p.name, TD());
-      g.box(r, 1, r, 2, p.team, TD({ h: "right" }));
-      g.box(r, 3, r, 4, r1(p.ot), TD({ h: "right", b: true }), NUM);
-      g.box(r, 5, r, 6, p.ot / (p.h || 1), TD({ h: "right" }), PCT);
-      r++;
-    });
+    g.box(r, 0, r, TC1, "Tổng", { ...sum, alignment: { horizontal: "left", vertical: "center" } });
+    m.bands.forEach((b, i) => g.box(r, bc(i), r, bc(i) + 1, r1(m.otByTask.reduce((a, o) => a + (o.b[b.k] || 0), 0)), sum, NUM));
+    g.box(r, tc, r, tc + 1, r1(m.ot), sum, NUM);
   }
   const widths = [34, ...m.weekLabels.map(() => 7.5), 9, 9, 10, 9, 46];
   return { ws: toSheet(X, g, widths), freeze: { row: hr + 1, col: 1 } };
@@ -342,7 +340,7 @@ function sheet3(X, m) {
   const N = cols.length, CT = 2 + N, CP = CT + 1, CB = CT + 2, W = CB;
   header(g, m, W, false);
   let r = 4;
-  r = title(g, r, 0, W, "10", `Tác vụ × ${byPerson ? "nhân sự" : "bộ phận"} (giờ)`);
+  r = title(g, r, 0, W, "9", `Tác vụ × ${byPerson ? "nhân sự" : "bộ phận"} (giờ)`);
   if (byPerson) {
     let c = 2;
     g.put(r, 0, "", st()); g.put(r, 1, "", st());

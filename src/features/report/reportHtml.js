@@ -83,7 +83,7 @@ export function insights(m) {
   }
   const over = m.teams.filter((t) => t.quota != null && Math.round((t.h / m.total) * 100) > t.quota);
   if (over.length) out.push(`<b style="color:#9a3b3b">Vượt định mức % ${m.scope}:</b> ${over.map((t) => `${E(t.id)} ${pct(t.h, m.total)} / ${t.quota}%`).join(" · ")}.`);
-  if (m.ot) { const [lv] = otLevel((m.ot / m.total) * 100); out.push(`Tăng ca ${f(m.ot)} h (${pct(m.ot, m.total)} giờ) — ${lv} (bình thường 0–15%, trung bình 15–25%, cao &gt;25%).`); }
+  if (m.ot) { out.push(`Tăng ca ${f(m.ot)} h (${pct(m.ot, m.total)} giờ).`); }
   return out;
 }
 
@@ -98,6 +98,7 @@ section.pg{break-after:page} section.pg:last-child{break-after:auto}
 section.p1{min-height:187mm;display:flex;flex-direction:column} section.p1 .two{flex:1} section.p1 .two>div{display:flex;flex-direction:column;justify-content:space-between}
 .fit{zoom:1}
 h2{font-size:12.5px;margin:0 0 6px;padding:4px 8px 4px 6px;letter-spacing:.02em;break-after:avoid;display:flex;align-items:center;gap:7px;background:#eef2f8;border-radius:6px;border-bottom:2px solid #1b2a49}
+table.ot tr.pfirst td{border-top:1px solid #cbd5e1} table.ot td[rowspan]{border-bottom:1px solid #e2e8f0}
 h2 .k{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#1b2a49;color:#fff;font-size:10px;font-weight:700;line-height:1;letter-spacing:0}
 .muted{color:#64748b} .mono{font-variant-numeric:tabular-nums}
 table{border-collapse:collapse;width:100%} td,th{padding:3px 5px;text-align:left;vertical-align:middle}
@@ -182,8 +183,8 @@ ${m.hasPlan ? `<td class="r mono">${f(t.plan || 0)}</td><td class="r mono" style
   const grows = gShow.map((g) => `<tr><td>${E(g.name)}</td><td class="r mono muted">${g.n} tác vụ</td><td style="width:30%">${bar(g.h / gmax, "#2f4b7c", 5)}</td><td class="r mono"><b>${f(g.h)}</b></td><td class="r mono">${pct(g.h, m.total)}</td></tr>`).join("")
     + (gRest.length ? `<tr><td class="muted">${gRest.length} nhóm khác</td><td class="r mono muted">${gRest.reduce((a, g) => a + g.n, 0)} tác vụ</td><td></td><td class="r mono">${f(gRest.reduce((a, g) => a + g.h, 0))}</td><td></td></tr>` : "")
     + (m.ot ? `<tr><td>Tăng ca</td><td class="r mono muted">${m.bands.length} khung giờ</td><td style="width:30%">${bar(m.ot / gmax, "#94a3b8", 5)}</td><td class="r mono"><b>${f(m.ot)}</b></td><td class="r mono">${pct(m.ot, m.total)}</td></tr>` : "");
-  const tasks = `<div class="sec"><h2><span class="k">${hasRev ? 6 : 5}</span>Tác vụ theo nhóm tác vụ · ${m.tasks.length} tác vụ</h2><table class="g">${grows}</table></div>`;
-  const revs = Array.isArray(m.revs) && m.revs.length ? `<div class="sec"><h2><span class="k">3</span>Lịch sử đổi hạn (${m.revs.length} lần)</h2><table class="g">${m.revs.slice(0, 4).map((r) => `<tr><td class="mono muted" style="white-space:nowrap">${ddmmyyyy(String(r.at).slice(0, 10))}</td><td><b>${E(r.phaseId)}</b></td><td class="mono" style="white-space:nowrap">${r.oldDate ? ddmmyyyy(r.oldDate) : "—"} → ${r.newDate ? ddmmyyyy(r.newDate) : "bỏ hạn"}</td><td>${E(r.reason) || '<span class="muted">không ghi lý do</span>'}</td><td class="muted">${E(r.by)}</td></tr>`).join("")}</table>${m.revs.length > 4 ? `<div class="note">+ ${m.revs.length - 4} lần trước đó.</div>` : ""}</div>` : "";
+  const tasks = `<div class="sec"><h2><span class="k">${hasRev ? 6 : 5}</span>Tác vụ theo nhóm</h2><table class="g">${grows}</table></div>`;
+  const revs = Array.isArray(m.revs) && m.revs.length ? `<div class="sec"><h2><span class="k">3</span>Lịch sử đổi hạn (${m.revs.length} lần)</h2><table class="g"><thead><tr><th>Ngày đổi</th><th>GĐ</th><th>Hạn cũ → Hạn mới</th><th>Lý do</th><th>Người đổi</th></tr></thead>${m.revs.slice(0, 4).map((r) => `<tr><td class="mono muted" style="white-space:nowrap">${ddmmyyyy(String(r.at).slice(0, 10))}</td><td><b>${E(r.phaseId)}</b></td><td class="mono" style="white-space:nowrap">${r.oldDate ? ddmmyyyy(r.oldDate) : "—"} → ${r.newDate ? ddmmyyyy(r.newDate) : "bỏ hạn"}</td><td>${E(r.reason) || '<span class="muted">không ghi lý do</span>'}</td><td class="muted">${E(r.by)}</td></tr>`).join("")}</table>${m.revs.length > 4 ? `<div class="note">+ ${m.revs.length - 4} lần trước đó.</div>` : ""}</div>` : "";
   return `${header(m, true)}${info ? `<div class="muted" style="margin:-4px 0 7px">${info}</div>` : ""}${kpi}<div class="two"><div>${left1}${revs}</div><div>${phase}${dept}${tasks}</div></div>`;
 }
 
@@ -207,13 +208,12 @@ function page2(m) {
   const tbl = `<table class="g"><thead><tr><th></th>${head}<th class="r">Tổng</th><th class="r">% dự án</th><th class="r">% bộ phận</th><th class="r">Tăng ca</th><th style="width:200px">Tác vụ chính</th></tr></thead>${rows.join("")}</table>`;
   let ot = "";
   if (m.ot) {
-    const bandCols = m.bands.map((b) => `<th class="r" style="letter-spacing:0">${E(b.label)}</th>`).join("");
-    const r1 = m.otByTask.map((o) => `<tr><td>${E(o.name)}</td>${m.bands.map((b) => `<td class="r mono">${o.b[b.k] ? f(o.b[b.k]) : "—"}</td>`).join("")}<td class="r mono"><b>${f(o.h)}</b></td></tr>`).join("");
+    /* mục 8 — tăng ca gộp: Nhân sự / Bộ phận / Tác vụ / OT1 / OT2 … / Tổng */
+    const bandCols = m.bands.map((b, i) => `<th class="r" style="letter-spacing:0">OT${i + 1}<div style="font-weight:400;text-transform:none;font-size:8px">${E(b.label)}</div></th>`).join("");
+    const body = m.otPeople.map((p) => p.rows.map((o, j) => `<tr${j === 0 ? ' class="pfirst"' : ""}>${j === 0 ? `<td rowspan="${p.rows.length}" style="vertical-align:top"><b>${E(p.name)}</b></td><td rowspan="${p.rows.length}" class="mono" style="vertical-align:top">${E(p.team)}</td>` : ""}<td>${E(o.name)}</td>${m.bands.map((b) => `<td class="r mono">${o.b[b.k] ? f(o.b[b.k]) : "—"}</td>`).join("")}<td class="r mono"><b>${f(o.h)}</b></td></tr>`).join("")).join("");
     const tot = m.bands.map((b) => m.otByTask.reduce((a, o) => a + (o.b[b.k] || 0), 0));
-    const r2 = [...m.people].filter((p) => p.ot).sort((a, b) => b.ot - a.ot).map((p) => `<tr><td>${E(p.name)}</td><td class="r mono">${E(p.team)}</td><td class="r mono"><b>${f(p.ot)}</b></td><td class="r mono">${pct(p.ot, p.h)}</td></tr>`).join("");
-    ot = `<div class="two" style="grid-template-columns:1.2fr 1fr;margin-top:10px"><div><h2><span class="k">8</span>Tăng ca theo tác vụ · ${f(m.ot)} h (${pct(m.ot, m.total)})</h2><table class="g"><thead><tr><th>Tác vụ</th>${bandCols}<th class="r">Tổng</th></tr></thead>${r1}
-<tr class="sum"><td>Tổng</td>${tot.map((v) => `<td class="r mono">${f(v)}</td>`).join("")}<td class="r mono">${f(m.ot)}</td></tr></table></div>
-<div><h2><span class="k">9</span>Tăng ca theo người</h2><table class="g"><thead><tr><th>Nhân sự</th><th class="r">Bộ phận</th><th class="r">Giờ</th><th class="r">% giờ người đó</th></tr></thead>${r2}</table></div></div>`;
+    ot = `<div style="margin-top:10px"><h2><span class="k">8</span>Tăng ca · ${f(m.ot)} h (${pct(m.ot, m.total)})</h2><table class="g ot"><thead><tr><th style="width:22%">Nhân sự</th><th style="width:8%">Bộ phận</th><th>Tác vụ</th>${bandCols}<th class="r">Tổng</th></tr></thead>${body}
+<tr class="sum"><td colspan="3">Tổng</td>${tot.map((v) => `<td class="r mono">${f(v)}</td>`).join("")}<td class="r mono">${f(m.ot)}</td></tr></table></div>`;
   }
   return `${header(m, false)}<h2><span class="k">7</span>Nhân sự theo tuần</h2>${tbl}${ot}`;
 }
@@ -247,7 +247,7 @@ function page3(m) {
   }
   if (m.ot) rows.push(`<tr class="grp"><td></td><td>Tăng ca <span class="muted" style="font-weight:400">· mọi khung giờ</span></td>${cols.map((c) => { const v = byPerson ? m.people.find((p) => p.key === c.key).ot : m.teams.find((t) => t.id === c.key).ot; return `<td class="w mono">${v ? f(v) : "·"}</td>`; }).join("")}<td class="r mono">${f(m.ot)}</td><td class="r mono">${pct(m.ot, m.total)}</td><td></td></tr>`);
   rows.push(`<tr class="sum"><td></td><td>Tổng</td>${cols.map((c) => `<td class="w">${f(c.total)}</td>`).join("")}<td class="r mono">${f(m.total)}</td><td class="r mono">100%</td><td></td></tr>`);
-  return `${header(m, false)}<h2><span class="k">10</span>Tác vụ × ${byPerson ? "nhân sự" : "bộ phận"} (giờ)</h2><table class="g t">${`<thead>${head}</thead>`}${rows.join("")}</table>`;
+  return `${header(m, false)}<h2><span class="k">9</span>Tác vụ × ${byPerson ? "nhân sự" : "bộ phận"} (giờ)</h2><table class="g t">${`<thead>${head}</thead>`}${rows.join("")}</table>`;
 }
 
 /* bổ sung ngày, giờ xuất, màu bộ phận — dùng chung cho PDF và Excel (gọi nhiều lần không sao) */
