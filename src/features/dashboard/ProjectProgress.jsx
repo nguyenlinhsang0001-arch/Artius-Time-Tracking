@@ -96,7 +96,7 @@ export const PhaseDetail = ({ cell, info, onClose, partial, projWeeks, hoursCfg,
   return (
     <div className="relative grid grid-cols-1 gap-[18px] p-4 text-[13px] lg:grid-cols-[1.25fr_1fr_1fr] lg:pr-[120px]">
       <button onClick={onClose} className="absolute right-4 top-3 h-[30px] rounded-md border border-slate-700 px-2.5 text-xs text-slate-400 hover:text-slate-100">Đóng ✕</button>
-      {report && <div className="absolute right-4 top-[46px] z-10">{report}</div>}
+      {report && <div className="absolute right-[92px] top-3 z-10">{report}</div>}
       <div>
         {projWeeks ? (
           <>

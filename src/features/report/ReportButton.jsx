@@ -43,7 +43,7 @@ export function ReportButton({ cfg, project, phase, flash }) {
   return (
     <div ref={box} className="relative">
       <button onClick={() => setOpen((v) => !v)} title="Xuất báo cáo PDF / Excel của dự án"
-        className="flex h-[30px] items-center gap-1.5 rounded-md border border-slate-700 px-2.5 text-xs text-slate-300 hover:border-teal-600 hover:text-teal-200">
+        className="flex h-[30px] items-center gap-1.5 rounded-md border border-teal-400 bg-teal-500/10 px-3 text-xs font-medium text-teal-200 shadow-[0_0_0_1px_rgba(45,212,191,.25)] hover:bg-teal-500/20 hover:text-teal-100">
         <FileDown size={14} /> PDF · Excel
       </button>
       {open && (
