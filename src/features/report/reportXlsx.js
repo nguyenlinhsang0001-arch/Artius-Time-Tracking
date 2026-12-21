@@ -81,7 +81,12 @@ function header(g, m, W, big) {
   g.box(1, R, 1, W, `Xuất lúc ${m.stamp}${m.me ? ` · người xuất: ${m.me}` : ""}`, st({ sz: 8, c: "#64748b", h: "right" }));
   for (let c = 0; c <= W; c++) { const k = g.cells.get(`2,${c}`); g.put(2, c, k ? k.v : "", { ...(k?.s || st()), border: { bottom: { style: "medium", color: { rgb: "0F172A" } } } }, k?.z); }
 }
-const title = (g, r, c, c2, k, text) => { g.box(r, c, r, c2, `${k}   ${text}`, st({ sz: 11, b: true })); g.height(r, 19); return r + 1; };
+/* số mục: chữ số trong vòng tròn đặc (❶–❿, U+2776…277F) màu teal — Excel không vẽ được hình, đây là cách gần nhất với kiểu A của PDF */
+const DOT = (k) => String.fromCodePoint(0x2775 + Number(k));
+const title = (g, r, c, c2, k, text) => {
+  g.box(r, c, r, c2, `${DOT(k)}  ${text}`, st({ sz: 11, b: true }));
+  g.height(r, 21); return r + 1;
+};
 
 /* ─── sheet 1: tổng quan ──────────────────────────────────────────────────── */
 function sheet1(X, m) {

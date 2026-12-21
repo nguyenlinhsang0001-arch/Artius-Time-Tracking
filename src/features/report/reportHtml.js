@@ -95,7 +95,8 @@ const CSS = (footL) => `
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{font-family:"Segoe UI","Helvetica Neue",Arial,sans-serif;color:#0f172a;font-size:10.5px;line-height:1.42;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 section.pg{break-after:page} section.pg:last-child{break-after:auto}
-h2{font-size:12.5px;margin:0 0 5px;letter-spacing:.02em;break-after:avoid} h2 .k{color:#0f766e;margin-right:6px}
+h2{font-size:12.5px;margin:0 0 5px;letter-spacing:.02em;break-after:avoid;display:flex;align-items:center;gap:7px}
+h2 .k{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#0f766e;color:#fff;font-size:10px;font-weight:700;line-height:1;letter-spacing:0}
 .muted{color:#64748b} .mono{font-variant-numeric:tabular-nums}
 table{border-collapse:collapse;width:100%} td,th{padding:3px 5px;text-align:left;vertical-align:middle}
 th{font-size:8.5px;letter-spacing:.08em;text-transform:uppercase;color:#64748b;font-weight:600;border-bottom:1.2px solid #0f172a}
