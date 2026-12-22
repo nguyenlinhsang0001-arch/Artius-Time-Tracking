@@ -1,7 +1,7 @@
-/* ARTIUS TIME v13.87 — DỮ LIỆU CHẤM CÔNG (một tháng hoặc toàn bộ): số liệu cho ma trận Tổng hợp trong app (HoursOverview) và file Excel.
+/* ARTIUS TIME v13.88 — DỮ LIỆU CHẤM CÔNG (một tháng hoặc toàn bộ): số liệu cho ma trận Tổng hợp trong app (HoursOverview) và file Excel.
      Sheet "Tổng hợp"          : ma trận dự án × nhân sự, lề phải + lề dưới theo kỳ. Ô chọn kỳ (C3): ma trận tính lại bằng công thức.
      Sheet "Chi tiết nhân sự"  : phòng ban › nhân sự › dự án, mỗi cột = một tháng. Có nút +/− của Excel; mở file thì dòng dự án đang thu gọn.
-     Mỗi dự án một sheet       : xếp theo tổng giờ từ lớn đến nhỏ. Trên: tổng từng người theo tháng. Dưới: chi tiết từng ngày (có bộ lọc).
+     Mỗi dự án một sheet       : xếp theo tổng giờ từ lớn đến nhỏ, thể hiện như khung chi tiết ở Dashboard (hoursProjectSheet.js).
      Sheet "Ngoài dự án"       : nghỉ phép, tác vụ chung, trống việc… để tổng các sheet bằng đúng Tổng hợp.
      Sheet "Dữ liệu"           : bảng phẳng dự án · nhân sự · kỳ · giờ — nguồn công thức của Tổng hợp, dùng được cho PivotTable.
    Kỳ tự chọn theo độ dài dữ liệu: 1 tháng → tuần · ≤ 12 tháng → tháng · ≤ 36 tháng → quý · dài hơn → năm.
@@ -9,14 +9,16 @@
    Tăng ca = tác vụ khung OT; tên tác vụ lấy theo tác vụ được làm tăng ca (ot_for). */
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { supabase } from "../storage.js";
-import { DOW, fmt, lastOfMonth, mondayOf, parseD } from "../core/date.jsx";
-import { LEAVE_TASKS, NO_PROJECT, OT_TASKS, empNameTag, isIdleTask, isLeaveTask, isOtId, otText, phaseLabel, roleTitle, taskText, IDLE_TASK } from "../core/domain.jsx";
+import { fmt, lastOfMonth, makeHolidayIndex, mondayOf, parseD } from "../core/date.jsx";
+import { DEFAULT_PHASE, LEAVE_TASKS, NO_PROJECT, OT_TASKS, empNameTag, isIdleTask, isLeaveTask, isOtId, otBandKey, otDayKind, otText, projPhaseIsOpen, roleTitle, taskText, IDLE_TASK } from "../core/domain.jsx";
+import { H1, LINK, NUM, SUB, SUM, attachChart, link, pName, projSheet, r2 } from "./hoursProjectSheet.js";
+import { joinYears, normalizeYear } from "./planning/planCalc.js";
+import { loadPlan } from "./planning/planStore.js";
 import { shortNames } from "./report/reportHtml.js";
 import { TD, TH, loadLib, makeGrid, st, toSheet } from "./report/reportXlsx.js";
 
 const PAGE = 1000, OUT = NO_PROJECT, S_SUM = "Tổng hợp", S_EMP = "Chi tiết nhân sự", S_OUT = "Ngoài dự án", S_DATA = "Dữ liệu";
 export const OUT_ID = OUT;
-const r2 = (h) => Math.round((Number(h) || 0) * 100) / 100;
 const add = (o, k, v) => { o[k] = (o[k] || 0) + v; };
 
 /* đọc hết các trang; order theo đúng khoá chính (thêm ngày đứng đầu) để trang sau không lặp / sót dòng */
@@ -53,7 +55,7 @@ export function buildHours({ cfg, rows, onlyListed = false }) {
   const taskById = new Map([IDLE_TASK, ...(cfg.tasks || []), ...LEAVE_TASKS, ...OT_TASKS].map((t) => [t.id, t]));
   const src = onlyListed ? rows.filter((r) => empById.has(r.emp_id)) : rows;
   const taskName = (id) => { const t = taskById.get(id); return t ? taskText(t) : id ? "(tác vụ đã xoá)" : ""; };
-  const months = [];
+  const hs = makeHolidayIndex(cfg.holidays), months = [];
   if (src.length) {
     let min = src[0].ngay, max = min;
     for (const r of src) { if (r.ngay < min) min = r.ngay; if (r.ngay > max) max = r.ngay; }
@@ -68,15 +70,23 @@ export function buildHours({ cfg, rows, onlyListed = false }) {
     const h = Number(r.gio), ym = r.ngay.slice(0, 7), k = per.of(r.ngay), ot = isOtId(r.task_id);
     const pid = !r.project_id || r.project_id === NO_PROJECT || isLeaveTask(r.task_id) || isIdleTask(r.task_id) ? OUT : r.project_id;
     const e = empById.get(r.emp_id);
-    if (!projs.has(pid)) { const p = projById.get(pid); projs.set(pid, { ...node({ id: pid, code: p?.code || "", name: pid === OUT ? S_OUT : p?.name || "(dự án đã xoá)" }), people: new Map(), rows: [] }); }
+    if (!projs.has(pid)) { const p = projById.get(pid); projs.set(pid, { ...node({ id: pid, code: p?.code || "", name: pid === OUT ? S_OUT : p?.name || "(dự án đã xoá)" }), people: new Map(), proj: p, out: pid === OUT, open: !!p && Object.keys(p.phaseOpen || {}).some((x) => projPhaseIsOpen(p, x)),
+      w: {}, ph: {}, tk: new Map(), otR: new Map(), bands: new Map() }); }   // w: tuần → giai đoạn → giờ · ph: giai đoạn · tk: tác vụ · otR: tăng ca theo tác vụ
     if (!emps.has(r.emp_id)) emps.set(r.emp_id, { ...node({ id: r.emp_id, code: e?.code || "", name: empNameTag(e), role: roleTitle(e?.role), dept: e?.dept || "", i: e ? e.i : 1e6 }), projs: new Map() });
     const P = projs.get(pid), E = emps.get(r.emp_id);
     if (!P.people.has(r.emp_id)) P.people.set(r.emp_id, node({ id: r.emp_id }));
     if (!E.projs.has(pid)) E.projs.set(pid, node({ id: pid }));
     for (const n of [total, P, E, P.people.get(r.emp_id), E.projs.get(pid)]) put(n, ym, k, h, ot);
-    const band = ot ? otText(taskById.get(r.task_id)) : "";
-    P.rows.push({ name: E.name, i: E.i, role: roleTitle(r.vai_tro) || E.role, phase: pid === OUT ? "" : phaseLabel(r.phase_id), ngay: r.ngay, h, ot,
-      task: ot ? [taskName(r.ot_for), band && `OT ${band}`].filter(Boolean).join(" · ") : taskName(r.task_id) });
+    /* số liệu cho sheet dự án */
+    const wk = fmt(mondayOf(parseD(r.ngay))), ph = r.phase_id || DEFAULT_PHASE;
+    add((P.w[wk] ||= {}), ph, h);
+    const f = (P.ph[ph] ||= { h: 0, first: r.ngay, last: r.ngay }); f.h += h; if (r.ngay < f.first) f.first = r.ngay; if (r.ngay > f.last) f.last = r.ngay;
+    if (ot) {
+      const bt = taskById.get(r.task_id), bk = bt ? otBandKey(bt) : `?${r.task_id}`, id = r.ot_for || "";
+      const o = P.otR.get(id) || { name: id ? taskName(id) : "Chưa rõ tác vụ", b: {}, special: 0, h: 0 };
+      add(o.b, bk, h); o.h += h; if (otDayKind(r.ngay, hs) !== "n") o.special += h; P.otR.set(id, o);
+      if (!P.bands.has(bk)) P.bands.set(bk, bt ? otText(bt) : "(khung đã xoá)");
+    } else { const t = P.tk.get(r.task_id) || { name: taskName(r.task_id), h: 0 }; t.h += h; P.tk.set(r.task_id, t); }
   }
   const byH = (a, b) => b.h - a.h;
   const list = [...projs.values()].filter((p) => p.id !== OUT).sort((a, b) => byH(a, b) || a.name.localeCompare(b.name, "vi"));
@@ -101,24 +111,18 @@ export function buildHours({ cfg, rows, onlyListed = false }) {
   for (const e of cols) { if (!byDept.has(e.dept)) byDept.set(e.dept, { ...node({ name: e.dept }), people: [] }); const g = byDept.get(e.dept); g.people.push(e); g.h += e.h; g.ot += e.ot; for (const [k, v] of Object.entries(e.m)) add(g.m, k, v); }
   const depts = [...byDept.values()].sort((a, b) => (!a.name) - (!b.name) || (dIdx.get(a.name) ?? 999) - (dIdx.get(b.name) ?? 999) || a.name.localeCompare(b.name, "vi"));
   const people = [...emps.values()];
-  for (const p of list) p.rows.sort((a, b) => a.ngay.localeCompare(b.ngay) || a.i - b.i);
   return { months, per, cols, total, projs: list, projOf: projs, people, depts, empOf: emps };
 }
 
 /* ─── dựng sheet ──────────────────────────────────────────────────────────── */
-const NUM = "General", LINK = "#2f4b7c";
 const mLabel = (ym) => `${ym.slice(5, 7)}/${ym.slice(0, 4)}`;
-const serial = (s) => Math.round((Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 864e5);   // ngày thật của Excel
-const link = (ws, X, r, c, sheet) => { ws[X.utils.encode_cell({ r, c })].l = { Target: `#'${sheet.replace(/'/g, "''")}'!A1`, Tooltip: sheet }; };
-const pName = (p) => (p.code ? `${p.code} · ${p.name}` : p.name);
 /* các cột số: tháng… · Tổng (bỏ khi chỉ có 1 tháng) · Trong đó tăng ca */
 const numHead = (d) => [...d.months.map(mLabel), ...(d.months.length > 1 ? ["Tổng"] : []), "Tăng ca"];
 function numCells(g, r, c, d, n, s) {
   const cells = [...d.months.map((k) => [n.m[k]]), ...(d.months.length > 1 ? [[n.h, 1]] : []), [n.ot]];
   cells.forEach(([v, bold], i) => g.put(r, c + i, v ? r2(v) : "", st({ ...s, h: "right", ...(bold ? { b: true } : {}) }), v ? NUM : undefined));
 }
-const DEPT = { bg: "#1b2a49", c: "#ffffff", b: true }, LINE = { bb: ["thin", "#f1f5f9"] }, EMP = { bg: "#e8edf5", c: "#1b2a49", b: true }, SUM = { b: true, bt: ["medium", "#1b2a49"] };
-const H1 = st({ sz: 14, b: true }), SUB = st({ c: "#64748b" });
+const DEPT = { bg: "#1b2a49", c: "#ffffff", b: true }, LINE = { bb: ["thin", "#f1f5f9"] }, EMP = { bg: "#e8edf5", c: "#1b2a49", b: true };
 
 function empSheet(X, d, note) {
   const g = makeGrid(), nh = numHead(d), C0 = 3, links = [];
@@ -218,32 +222,6 @@ function matrixSheet(X, d, note, nData) {
   return { ws, freeze: [R0, 2], extra: cf + dv };
 }
 
-function projSheet(X, d, p) {
-  const g = makeGrid(), nh = numHead(d);
-  g.put(0, 0, pName(p), H1); g.height(0, 24);
-  g.put(1, 0, `${r2(p.h)} h · tăng ca ${r2(p.ot)} h · ${p.people.size} nhân sự`, SUB);
-  g.put(2, 0, `← ${S_SUM}`, st({ c: LINK }));
-  let r = 4;
-  g.put(r, 0, "Nhân sự", TH()); g.box(r, 1, r, 3, "Vai trò", TH()); nh.forEach((h, i) => g.put(r, 4 + i, h, TH("right"))); r++;
-  for (const n of [...p.people.values()].sort((a, b) => b.h - a.h)) {
-    const e = d.empOf.get(n.id);
-    g.put(r, 0, e.name, TD({ b: true })); g.box(r, 1, r, 3, e.role, TD({ c: "#64748b" })); numCells(g, r, 4, d, n, LINE); r++;
-  }
-  g.put(r, 0, "Tổng", st(SUM)); g.box(r, 1, r, 3, "", st(SUM)); numCells(g, r, 4, d, p, SUM); r += 3;
-  const hr = r;
-  ["Nhân sự", "Vai trò", "Giai đoạn", "Tác vụ", "Ngày", "Thứ", "Giờ thường", "Tăng ca"].forEach((h, i) => g.put(r, i, h, TH(i > 3 ? "right" : "left"))); r++;
-  const L = TD(), R = TD({ h: "right" });   // dùng chung một style cho mọi dòng chi tiết (file nhẹ)
-  for (const x of p.rows) {
-    g.put(r, 0, x.name, L); g.put(r, 1, x.role, L); g.put(r, 2, x.phase, L); g.put(r, 3, x.task, L);
-    g.put(r, 4, serial(x.ngay), R, "dd/mm/yyyy"); g.put(r, 5, DOW[(parseD(x.ngay).getDay() + 6) % 7], R);
-    g.put(r, 6, x.ot ? "" : r2(x.h), R, x.ot ? undefined : NUM); g.put(r, 7, x.ot ? r2(x.h) : "", R, x.ot ? NUM : undefined); r++;
-  }
-  const ws = toSheet(X, g, [26, 24, 18, 48, ...Array(Math.max(4, nh.length)).fill(11)]);
-  link(ws, X, 2, 0, S_SUM);
-  ws["!autofilter"] = { ref: X.utils.encode_range({ s: { r: hr, c: 0 }, e: { r: r - 1, c: 7 } }) };
-  return { ws, freeze: [3, 1] };
-}
-
 /* ẩn đường lưới, cố định dòng / cột đầu, in A4 ngang vừa bề ngang */
 const colName = (c) => { let s = ""; for (c += 1; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + ((c - 1) % 26)) + s; return s; };
 function patch(xml, { freeze: [fr, fc], extra = "", fold = null }) {
@@ -261,23 +239,33 @@ function patch(xml, { freeze: [fr, fc], extra = "", fold = null }) {
 }
 
 /* ─── xuất ────────────────────────────────────────────────────────────────── */
-export async function hoursWorkbook({ cfg, rows, ym = null, onlyListed = false, now = new Date() }) {
+export async function hoursWorkbook({ cfg, rows, ym = null, onlyListed = false, plan = null, y0 = 0, nY = 0, now = new Date() }) {
   const d = buildHours({ cfg, rows, onlyListed });
   if (!d.months.length) return null;
   const X = await loadLib(), wb = X.utils.book_new();
   const span = d.months.length > 1 ? `${mLabel(d.months[0])} – ${mLabel(d.months[d.months.length - 1])}` : mLabel(d.months[0]);
   const note = `${span} · ${r2(d.total.h)} h đã gửi · ${d.people.length} nhân sự · ${d.projs.filter((p) => p.id !== OUT).length} dự án · xuất ngày ${now.toLocaleDateString("vi-VN")}`;
+  const ctx = { plan, y0, nY, hours: cfg.hours, ym, now, span, full: !ym && !onlyListed };   // full: đủ giờ cả dự án → mới so với giờ dự kiến
   const data = dataSheet(X, d);
-  const sheets = [[S_SUM, matrixSheet(X, d, note, data.rows)], [S_EMP, empSheet(X, d, note)], ...d.projs.map((p) => [p.sheet, projSheet(X, d, p)]), [S_DATA, data]];
+  const sheets = [[S_SUM, matrixSheet(X, d, note, data.rows)], [S_EMP, empSheet(X, d, note)], ...d.projs.map((p) => [p.sheet, projSheet(X, d, p, ctx, S_SUM)]), [S_DATA, data]];
   sheets.forEach(([n, s]) => X.utils.book_append_sheet(wb, s.ws, n));
   const files = unzipSync(new Uint8Array(X.write(wb, { bookType: "xlsx", type: "array", compression: true })));
   sheets.forEach(([, s], i) => { const k = `xl/worksheets/sheet${i + 1}.xml`; files[k] = strToU8(patch(strFromU8(files[k]), s)); });
+  let nc = 0;
+  sheets.forEach(([, s], i) => { if (s.chart) attachChart(files, i + 1, ++nc, s.chart, strToU8, strFromU8); });
   const name = `ARTIUS_cham-cong_${ym || `toan-bo_${d.months[0]}_den_${d.months[d.months.length - 1]}`}.xlsx`;
   return { name, bytes: zipSync(files, { level: 6 }), data: d };
 }
 
 export async function downloadHours({ cfg, ym, onlyListed }) {
-  const w = await hoursWorkbook({ cfg, ym, onlyListed, rows: await fetchHours(ym) });
+  const rows = await fetchHours(ym);
+  /* kế hoạch (cả dự án): đọc thêm năm trước như biểu đồ Dashboard. Trưởng phòng chỉ thấy giờ phòng mình nên không so với kế hoạch cả dự án. */
+  let plan = null, y0 = 0, nY = 0;
+  if (rows.length && !onlyListed) {
+    y0 = Number(rows[0].ngay.slice(0, 4)) - 1; nY = Math.max(Number(rows[rows.length - 1].ngay.slice(0, 4)), new Date().getFullYear()) - y0 + 1;
+    try { plan = joinYears(await Promise.all(Array.from({ length: nY }, (_, i) => loadPlan(y0 + i).then((x) => normalizeYear(x, y0 + i)).catch((e) => { if (!i) return {}; throw e; })))); } catch { plan = null; }
+  }
+  const w = await hoursWorkbook({ cfg, ym, onlyListed, rows, plan, y0, nY });
   if (!w) return null;
   const url = URL.createObjectURL(new Blob([w.bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
   const a = document.createElement("a"); a.href = url; a.download = w.name;
