@@ -1,6 +1,7 @@
 /* ARTIUS TIME v13.87 — Bảng công › TỔNG HỢP: toàn bộ giờ đã gửi trong một màn hình.
      Giữa: dự án × nhân sự · lề phải: từng dự án theo kỳ · lề dưới: từng người theo kỳ (kỳ = tháng / quý / năm, xem hoursExport.periodsOf).
      Bấm kỳ, tên người, tên dự án hoặc một ô → cả bảng lọc theo; phần không chọn mờ đi. Dòng trên cùng ghi số giờ chính xác.
+   Dàn trang theo màn hình (useFit): cột giãn hết bề ngang, dòng giãn hết chiều cao còn lại, chữ to theo ô; màn nhỏ thì giữ mức tối thiểu và cuộn.
    Ô trong bảng làm tròn tới giờ cho gọn (dưới 0,5 h ghi "<1"). */
 import React, { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
@@ -13,11 +14,40 @@ const f1 = (v) => v.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
 const n0 = (v) => (!v ? "" : Math.round(v) || "<1");
 const pLabel = (p) => (p.code ? `${p.code} ${p.name}` : p.name);
 
+const clamp = (lo, v, hi) => Math.max(lo, Math.min(hi, v));
+let ctx = null;
+const textW = (t, px) => { ctx = ctx || document.createElement("canvas").getContext("2d"); ctx.font = `500 ${px}px ${getComputedStyle(document.body).fontFamily}`; return ctx.measureText(t).width; };
+
+/* kích thước cột / dòng / chữ theo khung chứa: N cột nhân sự, K cột kỳ, nRow dòng; names = nhãn dự án để đo bề rộng cột đầu */
+function useFit(names, N, K, nRow) {
+  const [box, setBox] = useState(null);
+  const [sz, setSz] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    if (!box) return undefined;
+    const read = () => { const cs = getComputedStyle(box); setSz({ w: box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), h: window.innerHeight - (box.getBoundingClientRect().top + window.scrollY) }); };
+    read();
+    const ro = new ResizeObserver(read); ro.observe(box); window.addEventListener("resize", read);
+    return () => { ro.disconnect(); window.removeEventListener("resize", read); };
+  }, [box]);
+  const { w, h } = sz, narrow = w < 640;
+  const row = narrow ? 24 : clamp(20, Math.floor((h - 90) / nRow) - 1, 40);
+  const nameW0 = (px) => (narrow ? 150 : Math.ceil(Math.max(60, ...names.map((x) => textW(x, px)))) + 20);
+  let fs = narrow ? 11 : clamp(11, Math.round(row * 0.5), 15), name = nameW0(fs + 1);
+  const GAP = 10, TOT = w < 1300 ? 110 : 150, free = () => w - name - 2 * GAP - TOT - (N + K + 5);
+  let cell = Math.floor(free() / (N + K));
+  if (!narrow && cell < fs * 3.2) { fs = 11; name = nameW0(12); cell = Math.floor(free() / (N + K)); }
+  if (cell < 44) cell = Math.floor((free() - K * 44) / N);   // cột kỳ cần tối thiểu 44px cho nhãn "T10/26"
+  cell = clamp(narrow ? 36 : 32, cell, 120);
+  const per = Math.max(cell, 44);
+  const tot = Math.max(TOT, w - name - 2 * GAP - N * cell - K * per - (N + K + 5));   // phần dư dồn vào cột thanh Tổng giờ
+  return { setBox, ready: w > 0, narrow, row, fs, name, cell, per, tot, GAP, width: name + 2 * GAP + tot + N * cell + K * per + N + K + 5 };
+}
+
 function Heat({ v, max, rgb, dim, onClick, title }) {
   const a = v ? 0.14 + 0.76 * Math.min(1, v / (max || 1)) : 0;
   return (
     <td onClick={onClick} title={title} style={v ? { background: `rgba(${rgb},${a.toFixed(2)})`, color: a > (isLight() ? 0.68 : 0.45) ? "#fff" : undefined } : undefined}
-      className={`h-6 min-w-[34px] px-0.5 text-center font-mono text-[11px] text-slate-200 ${v ? "" : "bg-slate-800/40"} ${dim ? "opacity-20" : ""} ${onClick ? "cursor-pointer" : ""}`}>{n0(v)}</td>
+      className={`p-0 text-center font-mono text-slate-200 ${v ? "" : "bg-slate-800/40"} ${dim ? "opacity-20" : ""} ${onClick ? "cursor-pointer" : ""}`}>{n0(v)}</td>
   );
 }
 
@@ -34,6 +64,8 @@ export function HoursOverview({ cfg, oneDept, modeSwitch, exportMenu }) {
     return () => { alive = false; };
   }, [tick]);
   const d = useMemo(() => (rows ? buildHours({ cfg, rows, onlyListed: oneDept }) : null), [rows, cfg, oneDept]);
+
+  const fit = useFit(d ? d.projs.map(pLabel) : [], d ? d.cols.length : 1, d ? d.per.labels.length : 1, d ? d.projs.length + d.per.labels.length + 2 : 1);
 
   const bar = <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 px-3 py-2.5 md:px-4">{modeSwitch}<div className="w-full sm:ml-auto sm:w-auto">{exportMenu}</div></div>;
   const shell = (body) => <div className="rounded-xl border border-slate-800 bg-slate-900">{bar}{body}</div>;
@@ -67,8 +99,12 @@ export function HoursOverview({ cfg, oneDept, modeSwitch, exportMenu }) {
       <span> · {P ? pLabel(P) : `${real.length} dự án`} · {E ? `${E.name}${E.role ? ` (${E.role})` : ""}` : `${d.cols.length} nhân sự`}{k >= 0 ? ` · ${L[k]}` : ""}</span>
       {k < 0 && L.length > 1 && <span className="text-slate-500"> · {S.map((x, i) => `${x}: ${f1(node ? node.p[i] : 0)}`).join(" · ")}</span>}
     </div>
-    <div className="overflow-x-auto px-3 pb-4 md:px-4">
-      <table className="border-separate text-[12px]" style={{ borderSpacing: 1 }}>
+    <div ref={fit.setBox} className="overflow-x-auto px-3 pb-4 md:px-4">
+      {fit.ready && <table className="border-separate" style={{ borderSpacing: 1, tableLayout: "fixed", width: fit.width, fontSize: fit.fs }}>
+        <colgroup>
+          <col style={{ width: fit.name }} />{d.cols.map((e) => <col key={e.id} style={{ width: fit.cell }} />)}
+          <col style={{ width: fit.GAP }} /><col style={{ width: fit.tot }} /><col style={{ width: fit.GAP }} />{L.map((x) => <col key={x} style={{ width: fit.per }} />)}
+        </colgroup>
         <thead>
           <tr className="align-bottom text-slate-400">
             <th className={`${stick} text-left font-normal`}>Dự án</th>
@@ -76,12 +112,12 @@ export function HoursOverview({ cfg, oneDept, modeSwitch, exportMenu }) {
               <th key={e.id} className="p-0 font-normal">
                 <button onClick={() => setEid(eid === e.id ? null : e.id)} aria-pressed={eid === e.id} title={`${e.name}${e.role ? ` · ${e.role}` : ""}`}
                   className={`flex w-full flex-col items-center justify-end gap-1 pb-1 hover:text-slate-100 ${eid === e.id ? "font-semibold text-teal-300" : ""}`}>
-                  <span style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}>{e.short}</span>
+                  <span className="whitespace-nowrap" style={fit.cell < fit.fs * 4.6 ? { writingMode: "vertical-rl", transform: "rotate(180deg)" } : undefined}>{e.short}</span>
                   <span className="text-[10px] text-slate-500">{e.rid}</span>
                 </button>
               </th>
             ))}
-            <th className="w-2" /><th className="pb-1 text-left font-normal">Tổng giờ</th><th className="w-2" />
+            <th /><th className="pb-1 text-left font-normal">Tổng giờ</th><th />
             {S.map((x) => <th key={x} className="px-1 pb-1 font-normal">{x}</th>)}
           </tr>
         </thead>
@@ -89,10 +125,10 @@ export function HoursOverview({ cfg, oneDept, modeSwitch, exportMenu }) {
           {d.projs.map((p) => {
             const out = p.id === OUT_ID, dim = pid && pid !== p.id, t = at(rowNode(p));
             return (
-              <tr key={p.id}>
-                <td className={`${stick} min-w-[150px] p-0`}>
+              <tr key={p.id} style={{ height: fit.row }}>
+                <td className={`${stick} p-0`}>
                   <button onClick={() => setPid(pid === p.id ? null : p.id)} aria-pressed={pid === p.id}
-                    className={`w-full py-0.5 pr-3 text-left leading-tight sm:whitespace-nowrap ${pid === p.id ? "font-semibold text-teal-300" : out ? "text-slate-500 hover:text-slate-100" : "text-slate-200 hover:text-slate-50"}`}>{pLabel(p)}</button>
+                    style={{ fontSize: fit.fs + 1 }} className={`w-full py-0.5 pr-3 text-left leading-tight ${fit.narrow ? "" : "whitespace-nowrap"} ${pid === p.id ? "font-semibold text-teal-300" : out ? "text-slate-500 hover:text-slate-100" : "text-slate-200 hover:text-slate-50"}`}>{pLabel(p)}</button>
                 </td>
                 {d.cols.map((e) => {
                   const v = at(p.people.get(e.id));
@@ -101,8 +137,8 @@ export function HoursOverview({ cfg, oneDept, modeSwitch, exportMenu }) {
                 })}
                 <td />
                 <td className={`whitespace-nowrap ${dim ? "opacity-20" : ""}`}>
-                  <span className="mr-1.5 inline-block h-2.5 rounded-sm align-middle" style={{ width: Math.round((t / mRow) * 70), background: `rgb(${out ? GRAY : BLUE})` }} />
-                  <span className="font-mono text-[11px] font-semibold text-slate-200">{n0(t)}</span>
+                  <span className="mr-1.5 inline-block h-[0.8em] rounded-sm align-middle" style={{ width: Math.round((t / mRow) * (fit.tot - fit.fs * 4)), background: `rgb(${out ? GRAY : BLUE})` }} />
+                  <span className="font-mono font-semibold text-slate-200">{n0(t)}</span>
                 </td>
                 <td />
                 {L.map((x, i) => <Heat key={x} v={rowNode(p)?.p[i] || 0} max={out ? mOutP : mPer} rgb={out ? GRAY : GREEN} dim={dim || (k >= 0 && k !== i)} />)}
@@ -111,19 +147,19 @@ export function HoursOverview({ cfg, oneDept, modeSwitch, exportMenu }) {
           })}
           <tr><td className={`${stick} pt-3 text-slate-400`}>Nhân sự theo {d.per.unit}</td></tr>
           {L.map((x, i) => (
-            <tr key={x}>
-              <td className={`${stick} text-slate-200`}>{x}</td>
+            <tr key={x} style={{ height: fit.row }}>
+              <td className={`${stick} text-slate-200`} style={{ fontSize: fit.fs + 1 }}>{x}</td>
               {d.cols.map((e) => <Heat key={e.id} v={colNode(e)?.p[i] || 0} max={mCol} rgb={GREEN} dim={(eid && eid !== e.id) || (k >= 0 && k !== i)} />)}
-              <td /><td className="font-mono text-[11px] font-semibold text-slate-200">{f1((P || d.total).p[i])}</td>
+              <td /><td className="font-mono font-semibold text-slate-200">{f1((P || d.total).p[i])}</td>
             </tr>
           ))}
-          <tr className="font-semibold text-slate-200">
+          <tr className="font-semibold text-slate-200" style={{ height: fit.row }}>
             <td className={stick}>Tổng</td>
-            {d.cols.map((e) => <td key={e.id} className="h-6 text-center font-mono text-[11px]">{n0(at(colNode(e)))}</td>)}
-            <td /><td className="font-mono text-[11px]">{f1(at(P || d.total))}</td>
+            {d.cols.map((e) => <td key={e.id} className="text-center font-mono">{n0(at(colNode(e)))}</td>)}
+            <td /><td className="font-mono">{f1(at(P || d.total))}</td>
           </tr>
         </tbody>
-      </table>
+      </table>}
     </div>
   </>);
 }
