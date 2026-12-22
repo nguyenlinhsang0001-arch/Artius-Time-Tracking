@@ -1,10 +1,11 @@
 
 /* ============================================================
    ARTIUS — Quản lý giờ công theo dự án · v13.88
-   Mới ở v13.88 — EXCEL CHẤM CÔNG: SHEET DỰ ÁN THỂ HIỆN NHƯ DASHBOARD ("chỉ Admin thấy tab Tài khoản" dời sang v13.89).
-     · Mỗi sheet dự án: giai đoạn (giờ / dự kiến / % / dự báo) · Giờ theo tuần (biểu đồ thật, nét đứt = kế hoạch, kèm bảng số) · Nhân sự · Tác vụ
-       · Tăng ca theo tác vụ × khung giờ. Bỏ phần liệt kê chấm công từng ngày.
-     · Xuất một tháng / tài khoản trưởng phòng: không đủ giờ cả dự án nên không so với giờ dự kiến. Code: features/hoursProjectSheet.js.
+   Mới ở v13.88 — EXCEL CHẤM CÔNG: SHEET DỰ ÁN = BÁO CÁO DỰ ÁN CỦA DASHBOARD ("chỉ Admin thấy tab Tài khoản" dời sang v13.89).
+     · Mỗi sheet dự án đúng cấu trúc báo cáo PDF / Excel (đầu trang, 4 ô chỉ số, mục 1–10), số liệu từ chính report/reportData.buildReport;
+       thêm biểu đồ Excel thật ở mục 1 và 7, thanh màu là data bar. In A4 ngang, 3 trang mỗi dự án. Bỏ phần liệt kê từng ngày.
+     · Xuất một tháng: chỉ giờ trong tháng, không so với giờ dự kiến / hạn. Trưởng phòng: chỉ giờ của phòng, không so với kế hoạch.
+     · Code: features/hoursProjectSheet.js (dự án), hoursOutSheet.js (Ngoài dự án), xlsxParts.js (biểu đồ, data bar).
    Mới ở v13.87 — MA TRẬN TỔNG HỢP giờ công trong một màn hình.
      · Bảng công › Tổng hợp (cạnh Tuần / Tháng): dự án × nhân sự ở giữa, theo kỳ ở lề phải (từng dự án) và lề dưới (từng người).
        Bấm kỳ / tên người / tên dự án / một ô → cả bảng lọc theo, dòng trên cùng ghi số giờ chính xác.

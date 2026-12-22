@@ -40,14 +40,14 @@ const textBar = (frac, n = 12) => { const k = Math.max(0, Math.min(n, Math.round
 
 /* lưới ô: put(r, c, giá trị, style, định dạng số) — số giữ là số */
 export function makeGrid() {
-  const cells = new Map(), merges = [], heights = {}, bands = new Map();   // bands: hàng tiêu đề mục → cột cuối
+  const cells = new Map(), merges = [], heights = {}, charts = [], bands = new Map();   // bands: hàng tiêu đề mục → cột cuối
   let maxR = 0, maxC = 0;
   const put = (r, c, v, s, z) => { cells.set(`${r},${c}`, { v, s, z }); if (r > maxR) maxR = r; if (c > maxC) maxC = c; };
   const merge = (r, c, r2, c2) => { if (r2 > r || c2 > c) merges.push({ s: { r, c }, e: { r: r2, c: c2 } }); };
   /* điền cả vùng gộp bằng cùng style (để nền / viền phủ hết vùng) */
   const box = (r, c, r2, c2, v, s, z) => { for (let y = r; y <= r2; y++) for (let x = c; x <= c2; x++) put(y, x, y === r && x === c ? v : "", s, y === r && x === c ? z : undefined); merge(r, c, r2, c2); };
   const height = (r, h) => { heights[r] = h; };
-  return { put, merge, box, height, cells, merges, heights, bands, get maxR() { return maxR; }, get maxC() { return maxC; } };
+  return { put, merge, box, height, cells, merges, heights, charts, bands, get maxR() { return maxR; }, get maxC() { return maxC; } };
 }
 
 export function toSheet(X, g, widths) {
@@ -69,11 +69,11 @@ export function toSheet(X, g, widths) {
 }
 
 /* lưới cột chung (đơn vị: ký tự) */
-const WA = 6, WB = 38, WN = 8;
-const RSPAN = [3, 2, 2, 1, 1, 2, 1, 1];   // khối 1, nửa phải: 8 cột chiếm bấy nhiêu cột chung
+export const WA = 6, WB = 38, WN = 8;
+export const RSPAN = [3, 2, 2, 1, 1, 2, 1, 1];   // khối 1, nửa phải: 8 cột chiếm bấy nhiêu cột chung
 
 /* xếp các khối { g, spans } từ trên xuống vào một lưới; spans[c] = số cột chung mà cột c của khối chiếm (mặc định 1) */
-function stack(blocks) {
+export function stack(blocks) {
   const G = makeGrid(), starts = [];
   const maps = blocks.map(({ g, spans }) => { const a = [0]; for (let c = 0; c <= g.maxC; c++) a.push(a[c] + (spans[c] || 1)); return a; });
   const last = Math.max(...maps.map((a) => a[a.length - 1])) - 1;
@@ -92,6 +92,7 @@ function stack(blocks) {
       for (let q = at[x]; q < at[x + 1]; q++) G.put(top + y, q, q === at[x] ? cell.v : "", cell.s, q === at[x] ? cell.z : undefined);
       if (!inMerge.has(key)) G.merge(top + y, at[x], top + y, at[x + 1] - 1);
     }
+    for (const c of g.charts) G.charts.push({ ...c, r: top + c.r, c0: at[c.c0], c1: at[c.c1 + 1] - 1 });   // chỗ đặt biểu đồ (chỉ sheet dự án của file chấm công dùng)
     for (const [y, h] of Object.entries(g.heights)) G.height(top + Number(y), h);
     top += g.maxR + 3;   // 2 dòng trống giữa các khối
   });
@@ -99,14 +100,14 @@ function stack(blocks) {
 }
 /* tỉ lệ in: vừa bề ngang A4 ngang và mỗi khối vừa 1 trang; không nhỏ hơn 40% (khối quá dài thì tràn trang).
    Phải đặt scale chứ không dùng "Fit to" vì Excel bỏ qua ngắt trang thủ công khi bật Fit to. */
-function printScale({ G, starts, widths }) {
+export function printScale({ G, starts, widths }) {
   const wPt = widths.reduce((a, w) => a + (w * 7 + 5) * 0.75, 0);
   const hPt = starts.map((a, i) => { let h = 0; for (let y = a; y < (starts[i + 1] ?? G.maxR + 1); y++) h += G.heights[y] || 15; return h; });
   return Math.max(40, Math.min(100, Math.floor(92 * Math.min(780 / wPt, ...hPt.map((h) => 536 / h)))));
 }
 
 /* đầu trang giống PDF: dòng nhãn teal, tên dự án, phạm vi; bên phải trạng thái + giờ xuất */
-function header(g, m, W, big) {
+export function header(g, m, W, big) {
   const p = m.focus, s = p ? statusOf(p, m.thisToday) : null;
   const scopeTxt = m.scope ? `Giai đoạn ${m.scope} · ${m.phases.find((x) => x.id === m.scope)?.name || ""}` : "Cả dự án";
   const R = Math.max(3, W - 4);
@@ -120,7 +121,7 @@ function header(g, m, W, big) {
 }
 /* số mục: chữ số trong vòng tròn đặc (❶–❿, U+2776…277F) màu teal — Excel không vẽ được hình, đây là cách gần nhất với kiểu A của PDF */
 const DOT = (k) => String.fromCodePoint(0x2775 + Number(k));
-const title = (g, r, c, c2, k, text) => {
+export const title = (g, r, c, c2, k, text) => {
   g.box(r, c, r, c2, `${DOT(k)}  ${text}`, st({ sz: 11, b: true, bg: "#eef2f8", bb: ["medium", "#1b2a49"] }));
   g.height(r, 21); g.bands.set(r, c2); return r + 1;
 };
