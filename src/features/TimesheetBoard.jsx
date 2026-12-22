@@ -14,6 +14,7 @@ import { CTRL, FilterButton, PeriodField, Kpi, Panel, btnDanger, btnGhost, btnPr
 import { ALLOC_ST, allocLimits, allocState } from "../shared/alloc.jsx";
 import { pct100 } from "./dashboard/calc.jsx";   // v13.24: % làm tròn đủ 100, dùng chung với tab Nhân sự
 import { dayStyle, dayStyleSm } from "../shared/dayStyle.jsx";
+import { HoursOverview } from "./HoursOverview.jsx";   // v13.87: ma trận Tổng hợp
 import { HoursExportMenu } from "./HoursExportMenu.jsx";   // v13.86: xuất dữ liệu chấm công theo tháng / toàn bộ
 import { SupportPanel } from "../shared/support.jsx";
 import { EmployeeArea } from "./Timesheet.jsx";
@@ -257,6 +258,7 @@ export function TimesheetBoard({ cfg, flash, onDirtyChange, readOnly = false, on
   const empById8 = useMemo(() => new Map(cfg.employees.map((e) => [e.id, e])), [cfg.employees]);
   const today = fmt(new Date());
   const [mode, setMode] = useState("week");                     // week | month
+  const [overview, setOverview] = useState(false);              // v13.87: đang xem ma trận Tổng hợp (thay cả màn Tuần / Tháng)
   const [monday, setMonday] = useState(fmt(mondayOf(new Date())));
   const [ym, setYm] = useState(ymOf(today));
   const wkTxt = `${dLabel(monday)} – ${dLabel(fmt(addDays(parseD(monday), 6)))}`;   // v13.51: tuần đang xem, dùng cho nút mở khoá
@@ -1068,6 +1070,16 @@ export function TimesheetBoard({ cfg, flash, onDirtyChange, readOnly = false, on
     </div>
   );
   const Dot = () => <span className="mx-1.5 text-slate-600">·</span>;   // v13.21 — dấu ngăn giữa các phần trong một dòng
+  const modeSwitch = (
+    <div className="flex rounded-md border border-slate-700">
+      {[["week", "Tuần"], ["month", "Tháng"], ["all", "Tổng hợp"]].map(([k, l]) => (
+        <button key={k} onClick={() => { if (k === "all") { setOverview(true); return; } setOverview(false); if (k !== mode) switchMode(k); }}
+          className={`${CTRL} px-4 text-sm ${(overview ? "all" : mode) === k ? "bg-teal-950 text-teal-300" : "text-slate-400 hover:text-slate-200"}`}>{l}</button>
+      ))}
+    </div>
+  );
+  const exportMenu = <HoursExportMenu cfg={cfg} flash={flash} oneDept={oneDept} viewLabel={perLabel} onView={exportXlsx} viewDisabled={emps.length === 0} initYm={mode === "month" ? ym : ymOf(monday)} />;
+  if (overview) return <HoursOverview cfg={cfg} oneDept={oneDept} modeSwitch={modeSwitch} exportMenu={exportMenu} />;
   return (
     /* v13.17 — hai khung: thanh trạng thái chung ở trên; bảng chấm công kèm thanh Tuần / Tháng, lịch, lọc, Excel ở dưới */
     <div className="space-y-3 md:space-y-4">
@@ -1090,11 +1102,7 @@ export function TimesheetBoard({ cfg, flash, onDirtyChange, readOnly = false, on
       </div>
     <div className="rounded-xl border border-slate-800 bg-slate-900">
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 px-3 py-2.5 md:px-4">
-        <div className="flex rounded-md border border-slate-700">
-          {[["week", "Tuần"], ["month", "Tháng"]].map(([k, l]) => (
-            <button key={k} onClick={() => switchMode(k)} className={`${CTRL} px-4 text-sm ${mode === k ? "bg-teal-950 text-teal-300" : "text-slate-400 hover:text-slate-200"}`}>{l}</button>
-          ))}
-        </div>
+        {modeSwitch}
         <div className="flex items-center gap-1">
           <button onClick={() => shift(-1)} className={`${CTRL} w-11 rounded-md border border-slate-700 text-slate-400 hover:text-slate-100`}><ChevronLeft size={16} className="mx-auto" /></button>
           {/* v13.15: ô lịch như Nhân sự / Giờ ngoài dự án; chọn ngày → tuần / tháng chứa ngày đó */}
@@ -1141,7 +1149,7 @@ export function TimesheetBoard({ cfg, flash, onDirtyChange, readOnly = false, on
           <button onClick={() => setPlOpen(true)}
             className={`w-full sm:w-auto ${btnGhost}`}><Lock size={14} /> Khoá quá hạn · {pastWeeks(cfg) ? `${pastWeeks(cfg)} tuần` : "tắt"}</button>
         )}
-        <HoursExportMenu cfg={cfg} flash={flash} oneDept={oneDept} viewLabel={perLabel} onView={exportXlsx} viewDisabled={emps.length === 0} initYm={mode === "month" ? ym : ymOf(monday)} />
+        {exportMenu}
       </div>
 
       {plOpen && pastLockSave && (

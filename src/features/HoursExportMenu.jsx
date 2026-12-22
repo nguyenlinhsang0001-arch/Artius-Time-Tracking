@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Download, Loader2 } from "lucide-react";
 import { fmt, ymLabel, ymOf } from "../core/date.jsx";
 import { CTRL, btnGhost, btnPrimary } from "../core/ui.jsx";
+import { downloadHours } from "./hoursExport.js";
 
 const shiftYm = (ym, n) => { const [y, m] = ym.split("-").map(Number); const i = y * 12 + m - 1 + n; return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`; };
 
@@ -25,7 +26,6 @@ export function HoursExportMenu({ cfg, flash, oneDept, viewLabel, onView, viewDi
     try {
       if (kind === "view") await onView();
       else {
-        const { downloadHours } = await import("./hoursExport.js");
         const name = await downloadHours({ cfg, ym: kind === "month" ? ym : null, onlyListed: oneDept });
         if (!name) { flash(kind === "month" ? `${ymLabel(ym)} chưa có giờ đã gửi.` : "Chưa có giờ đã gửi.", "err"); return; }
         flash(`Đã tải ${name}`);

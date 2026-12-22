@@ -1,7 +1,13 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.86
-   Mới ở v13.86 — XUẤT DỮ LIỆU CHẤM CÔNG theo tháng / toàn bộ (tab Bảng công › Xuất Excel; "chỉ Admin thấy tab Tài khoản" dời sang v13.87).
+   ARTIUS — Quản lý giờ công theo dự án · v13.87
+   Mới ở v13.87 — MA TRẬN TỔNG HỢP giờ công trong một màn hình ("chỉ Admin thấy tab Tài khoản" dời sang v13.88).
+     · Bảng công › Tổng hợp (cạnh Tuần / Tháng): dự án × nhân sự ở giữa, theo kỳ ở lề phải (từng dự án) và lề dưới (từng người).
+       Bấm kỳ / tên người / tên dự án / một ô → cả bảng lọc theo, dòng trên cùng ghi số giờ chính xác.
+     · Excel dữ liệu chấm công: sheet đầu là đúng ma trận đó, ô C3 chọn kỳ thì tính lại bằng công thức (nguồn: sheet "Dữ liệu");
+       danh sách nhân sự › dự án × tháng chuyển sang sheet 2 "Chi tiết nhân sự".
+     · Kỳ tự gộp: 1 tháng → tuần · ≤ 12 tháng → tháng · ≤ 36 tháng → quý · dài hơn → năm. Code: features/HoursOverview.jsx, hoursExport.js.
+   Mới ở v13.86 — XUẤT DỮ LIỆU CHẤM CÔNG theo tháng / toàn bộ (tab Bảng công › Xuất Excel).
      · Nút Xuất Excel mở bảng chọn: bảng công đang xem (như cũ) · một tháng · toàn bộ từ lần chấm đầu tiên.
      · File: sheet "Tổng hợp" (nhân sự › dự án × tháng, kèm danh mục dự án có link) → mỗi dự án một sheet, giờ nhiều đứng trước
        (tổng từng người theo tháng + chi tiết từng ngày) → "Ngoài dự án". Chỉ giờ ĐÃ GỬI. Không theo bộ lọc của bảng công.
