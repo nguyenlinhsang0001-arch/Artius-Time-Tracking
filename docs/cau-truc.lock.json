@@ -1,6 +1,6 @@
 {
- "version": "v13.85",
- "prevVersion": "v13.84",
+ "version": "v13.86",
+ "prevVersion": "v13.85",
  "graph": {
   "nodes": {
    "hub": "ARTIUS TIME",
@@ -285,10 +285,12 @@
    "s_emps|tasks|read",
    "s_emps|thresholds|read",
    "s_excel|d_otx|read",
+   "s_excel|d_server|read",
    "s_excel|db_ts|read",
    "s_excel|employees|read",
    "s_excel|plan_grid|read",
    "s_excel|projects|read",
+   "s_excel|tasks|read",
    "s_excel|ts_rows|read",
    "s_plan|d_cap|read",
    "s_plan|d_cmp|read",

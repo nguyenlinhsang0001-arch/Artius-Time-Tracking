@@ -14,6 +14,7 @@ import { CTRL, FilterButton, PeriodField, Kpi, Panel, btnDanger, btnGhost, btnPr
 import { ALLOC_ST, allocLimits, allocState } from "../shared/alloc.jsx";
 import { pct100 } from "./dashboard/calc.jsx";   // v13.24: % làm tròn đủ 100, dùng chung với tab Nhân sự
 import { dayStyle, dayStyleSm } from "../shared/dayStyle.jsx";
+import { HoursExportMenu } from "./HoursExportMenu.jsx";   // v13.86: xuất dữ liệu chấm công theo tháng / toàn bộ
 import { SupportPanel } from "../shared/support.jsx";
 import { EmployeeArea } from "./Timesheet.jsx";
 import { accountsApi } from "../auth.js";
@@ -1140,7 +1141,7 @@ export function TimesheetBoard({ cfg, flash, onDirtyChange, readOnly = false, on
           <button onClick={() => setPlOpen(true)}
             className={`w-full sm:w-auto ${btnGhost}`}><Lock size={14} /> Khoá quá hạn · {pastWeeks(cfg) ? `${pastWeeks(cfg)} tuần` : "tắt"}</button>
         )}
-        <button onClick={exportXlsx} disabled={emps.length === 0} className={`w-full sm:w-auto ${btnPrimary} disabled:opacity-40`}><Download size={15} /> Xuất Excel</button>
+        <HoursExportMenu cfg={cfg} flash={flash} oneDept={oneDept} viewLabel={perLabel} onView={exportXlsx} viewDisabled={emps.length === 0} initYm={mode === "month" ? ym : ymOf(monday)} />
       </div>
 
       {plOpen && pastLockSave && (

@@ -12,7 +12,7 @@ import { insights, otLevel, prepareReport, shortNames, statusOf } from "./report
 import { reportFileName } from "./reportName.js";
 
 let MOD = null;
-const loadLib = async () => MOD || (MOD = await import("xlsx-js-style").then((m) => m.default || m));
+export const loadLib = async () => MOD || (MOD = await import("xlsx-js-style").then((m) => m.default || m));
 
 /* ─── định dạng ───────────────────────────────────────────────────────────── */
 const FONT = "Segoe UI";
@@ -23,7 +23,7 @@ const strip = (h) => String(h).replace(/<[^>]+>/g, "").replace(/&gt;/g, ">").rep
 const blend = (a) => { const t = [47, 75, 124], v = t.map((x) => Math.round(255 + (x - 255) * a)); return v.map((x) => x.toString(16).padStart(2, "0")).join("").toUpperCase(); };
 const NUM = "General", SGN = "+General;-General;0", PCT = "0%", PCT1 = "0.0%";
 
-function st({ sz = 9, b = false, c = "0F172A", bg = null, h = "left", wrap = false, i = false, bt = null, bb = null, bw = null } = {}) {
+export function st({ sz = 9, b = false, c = "0F172A", bg = null, h = "left", wrap = false, i = false, bt = null, bb = null, bw = null } = {}) {
   const s = { font: { name: FONT, sz, bold: b, italic: i, color: { rgb: hx(c) } }, alignment: { horizontal: h, vertical: "center", wrapText: wrap } };
   if (bg) s.fill = { patternType: "solid", fgColor: { rgb: hx(bg) } };
   const border = {};
@@ -33,13 +33,13 @@ function st({ sz = 9, b = false, c = "0F172A", bg = null, h = "left", wrap = fal
   if (Object.keys(border).length) s.border = border;
   return s;
 }
-const TH = (h = "left") => st({ sz: 8, b: true, c: "#64748b", h, bb: ["medium", "#1b2a49"] });
-const TD = (o = {}) => st({ bb: ["thin", "#f1f5f9"], ...o });
+export const TH = (h = "left") => st({ sz: 8, b: true, c: "#64748b", h, bb: ["medium", "#1b2a49"] });
+export const TD = (o = {}) => st({ bb: ["thin", "#f1f5f9"], ...o });
 const NOTE = st({ sz: 8, c: "#64748b", wrap: true, i: true });
 const textBar = (frac, n = 12) => { const k = Math.max(0, Math.min(n, Math.round((frac || 0) * n))); return "█".repeat(k) + "░".repeat(n - k); };
 
 /* lưới ô: put(r, c, giá trị, style, định dạng số) — số giữ là số */
-function makeGrid() {
+export function makeGrid() {
   const cells = new Map(), merges = [], heights = {}, bands = new Map();   // bands: hàng tiêu đề mục → cột cuối
   let maxR = 0, maxC = 0;
   const put = (r, c, v, s, z) => { cells.set(`${r},${c}`, { v, s, z }); if (r > maxR) maxR = r; if (c > maxC) maxC = c; };
@@ -50,7 +50,7 @@ function makeGrid() {
   return { put, merge, box, height, cells, merges, heights, bands, get maxR() { return maxR; }, get maxC() { return maxC; } };
 }
 
-function toSheet(X, g, widths) {
+export function toSheet(X, g, widths) {
   const ws = {};
   for (const [k, cell] of g.cells) {
     const [r, c] = k.split(",").map(Number);

@@ -1,7 +1,12 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.85
-   Mới ở v13.85 — SỬA CÁCH CỘNG GIỜ KẾ HOẠCH khi so với thực tế ("chỉ Admin thấy tab Tài khoản" dời sang v13.86).
+   ARTIUS — Quản lý giờ công theo dự án · v13.86
+   Mới ở v13.86 — XUẤT DỮ LIỆU CHẤM CÔNG theo tháng / toàn bộ (tab Bảng công › Xuất Excel; "chỉ Admin thấy tab Tài khoản" dời sang v13.87).
+     · Nút Xuất Excel mở bảng chọn: bảng công đang xem (như cũ) · một tháng · toàn bộ từ lần chấm đầu tiên.
+     · File: sheet "Tổng hợp" (nhân sự › dự án × tháng, kèm danh mục dự án có link) → mỗi dự án một sheet, giờ nhiều đứng trước
+       (tổng từng người theo tháng + chi tiết từng ngày) → "Ngoài dự án". Chỉ giờ ĐÃ GỬI. Không theo bộ lọc của bảng công.
+     · Code: features/hoursExport.js, features/HoursExportMenu.jsx. Đọc bảng giờ phẳng artius_hours; không đổi database.
+   Mới ở v13.85 — SỬA CÁCH CỘNG GIỜ KẾ HOẠCH khi so với thực tế.
      · Trước đây chỉ cộng kế hoạch từ tuần chấm công đầu tiên → bỏ sót các cột kế hoạch trước đó (vd 26076: T10 tuần 1–3, 825 h);
        và thứ Hai thứ 5 của tháng trỏ lại cột 4 → kế hoạch cột 4 bị cộng 2 lần.
      · Nay: tính từ CỘT KẾ HOẠCH ĐẦU TIÊN của dự án (hoặc tuần chấm đầu tiên, cái nào sớm hơn) tới tuần đã qua gần nhất; cột 4 có 2 thứ Hai
