@@ -55,6 +55,14 @@ export async function fetchReportSource(project, cfg) {
 /* ─── tính ────────────────────────────────────────────────────────────────── */
 const add = (o, k, v) => { o[k] = (o[k] || 0) + v; };
 
+/* chênh giờ theo bộ phận: vượt nhiều nhất → thiếu nhiều nhất; planOf = null → không so, chỉ có giờ */
+export function burnTeams(teams, planOf) {
+  if (!planOf) return teams.map((t) => ({ name: t.name, a: t.h, k: null, d: null }));
+  const seen = new Set(teams.map((t) => t.id));
+  return [...teams.map((t) => ({ name: t.name, a: t.actualDone, k: planOf[t.id] || 0 })), ...Object.keys(planOf).filter((id) => !seen.has(id)).map((id) => ({ name: roleTitle(id) || id, a: 0, k: planOf[id] }))]
+    .map((x) => ({ ...x, d: x.a - x.k })).sort((a, b) => b.d - a.d);
+}
+
 export function buildReport({ cfg, project, scope = null, src, me = "", now = new Date() }) {
   const pm = roleParentMap(cfg);
   const empById = new Map((cfg.employees || []).map((e) => [e.id, e]));
@@ -111,7 +119,7 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
 
   /* kỳ cho trang 2 (mục 7–8), phủ CẢ dự án: ≤ 12 tuần → tuần · ≤ 24 tháng → tháng · dài hơn → quý */
   const yy = (y) => String(y % 100).padStart(2, "0");
-  const per = { grain: "week", unit: "tuần", labels: [], breaks: [] };
+  const per = { grain: "week", unit: "tuần", labels: [], breaks: [], weeks: actWeeks };
   let perOf = () => 0;
   if (rows.length) {
     const d0 = parseD(rows[0].ngay), d1 = parseD(rows[rows.length - 1].ngay);
@@ -132,7 +140,8 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
   const nPer = per.labels.length;
 
   /* kế hoạch (cả dự án — lưới Kế hoạch không chia giai đoạn): giờ = số người × giờ chuẩn tuần; theo bộ phận = vai trò gộp về vai trò chính */
-  const planWeek = {}, planTeam = {};
+  const planWeek = {}, planTeam = {}, planPer = Array(nPer).fill(0);   // planPer: giờ kế hoạch theo kỳ của mục 7
+  const hh = cfg.hours || {}, dayW = [1, 2, 3, 4, 5, 6, 7].map((i) => Number(i < 6 ? hh.weekday ?? 8 : i === 6 ? hh.sat ?? 4 : hh.sun ?? 0) || 0), dayS = dayW.reduce((a, x) => a + x, 0) || 1;
   let hasPlan = false;
   if (src.plan && src.y0 != null) {
     const byRole = src.plan[project.id] || {};
@@ -146,6 +155,11 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
         hasPlan = true; add(planWeek, w, h);
         if (w < thisMon) add(planTeam, parentRole(pm, rid), h);
       }
+      /* chia tuần vào kỳ theo giờ chuẩn từng ngày (tuần vắt qua hai tháng); trước kỳ đầu → dồn vào kỳ đầu, sau kỳ cuối → ngoài biểu đồ */
+      if (planWeek[w] && nPer) dayW.forEach((x, k) => {
+        const d = fmt(addDays(parseD(w), k)), i0 = d < fmt(actWeeks[0] ? parseD(actWeeks[0]) : parseD(d)) ? 0 : per.grain === "week" ? actWeeks.indexOf(w) : perOf(d);
+        if (x && i0 < nPer && !(per.grain === "week" && i0 < 0)) planPer[Math.max(0, i0)] += (planWeek[w] * x) / dayS;
+      });
     }
   }
   const pastWeeks = allWeeks.filter((w) => w < thisMon);
@@ -221,6 +235,13 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
     .sort((a, b) => b.h - a.h);
 
   const people = teams.flatMap((t) => t.mem);
+  /* mục 7: giờ LŨY KẾ thực tế / kế hoạch theo kỳ, giờ dự kiến, dự báo tới hạn (nhịp 4 tuần), chênh theo bộ phận trong các tuần đã qua
+     (gồm cả bộ phận có kế hoạch mà chưa ai chấm) */
+  const cumul = (a) => { let s = 0; return a.map((v) => (s += v)); };
+  const fcs = focus?.fc && focus.fc.days > 0 && rate ? { day: focus.deadline, h: total + (rate * focus.fc.days) / 7 } : null;
+  const burn = { act: cumul(per.labels.map((_, i) => teams.reduce((a, t) => a + t.per[i], 0))), plan: hasPlan ? cumul(planPer) : null, budget: budget || null, fc: fcs,
+    upto: pastWeeks[pastWeeks.length - 1] || "", teams: burnTeams(teams, hasPlan && pastWeeks.length ? planTeam : null) };
+
   const unsent = (scope ? src.unsent.filter((r) => r.phase_id === scope) : src.unsent);
   const unsentH = unsent.reduce((a, r) => a + Number(r.gio), 0);
   const unsentPeople = new Set(unsent.map((r) => r.emp_id)).size;
@@ -230,7 +251,7 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
     client: project.client || "", pm: project.pm ? empById.get(project.pm)?.name || "(nhân sự đã xoá)" : "",
     phases, inScope, focus, total, budget, rate, ot,
     weekLabels, weekRows, earlier, shownWeeks, allWeeks, hasPlan, planDone, actualDone, nPastWeeks: pastWeeks.length,
-    depts, teams, people, otherDepts, tasks: taskList, groups: groupOrder, otByTask, otPeople, per, bands: [...bands.entries()].map(([k, label]) => ({ k, label })),
+    depts, teams, people, otherDepts, tasks: taskList, groups: groupOrder, otByTask, otPeople, per, burn, bands: [...bands.entries()].map(([k, label]) => ({ k, label })),
     unsentH, unsentPeople, revs: src.revs, firstDay: rows[0]?.ngay || "", lastDay: rows[rows.length - 1]?.ngay || "",
   };
 }

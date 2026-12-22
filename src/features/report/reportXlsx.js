@@ -8,7 +8,7 @@
    in A4 ngang, mỗi khối một trang, ẩn đường lưới, cố định tên dự án, chân trang có số trang. */
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { ddmmyyyy } from "../../core/schedule.js";
-import { insights, otLevel, prepareReport, shortNames, statusOf } from "./reportHtml.js";
+import { burnListTitle, burnTitle, planName, insights, otLevel, prepareReport, shortNames, statusOf } from "./reportHtml.js";
 import { reportFileName } from "./reportName.js";
 
 let MOD = null;
@@ -292,23 +292,24 @@ function block2(m) {
   const C = { tot: n + 1, pp: n + 2, pt: n + 3 };   // không còn cột Tăng ca / Tác vụ chính (tăng ca xem mục 10)
   const W = C.pt;
   let r = 0;
-  /* mục 7 — giờ mỗi kỳ theo bộ phận (số liệu của biểu đồ cột chồng trong PDF) */
-  r = title(g, r, 0, W, "7", `Giờ theo ${U} · cả dự án${n ? ` (${L[0]} – ${L[n - 1]})` : ""}`);
-  g.put(r, 0, "Bộ phận", TH());
+  /* mục 7 — giờ lũy kế so với kế hoạch (số liệu của biểu đồ đường trong PDF) + chênh theo bộ phận */
+  const b = m.burn, cmp = b.teams[0]?.k != null, dc = (v) => (v > 0 ? "#9a3b3b" : "#2f6f55");
+  r = title(g, r, 0, W, "7", burnTitle(m));
+  g.put(r, 0, "Giờ lũy kế", TH());
   L.forEach((w, i) => g.put(r, 1 + i, w, TH("center")));
-  g.put(r, C.tot, "Tổng", TH("right")); g.put(r, C.pp, "% dự án", TH("right"));
   r++;
-  for (const t of m.teams) {
-    g.put(r, 0, `■ ${t.name}`, TD({ c: t.color[0], b: true }));
-    t.per.forEach((v, i) => g.put(r, 1 + i, v ? r1(v) : "·", TD({ h: "center", c: v ? "#0f172a" : "#cbd5e1" }), v ? NUM : undefined));
-    g.put(r, C.tot, r1(t.h), TD({ h: "right", b: true }), NUM); g.put(r, C.pp, t.h / (m.total || 1), TD({ h: "right" }), PCT);
+  const cumRow = (name, a, s, z) => { g.put(r, 0, name, TD({ c: s.c })); a.forEach((v, i) => g.put(r, 1 + i, r1(v), TD({ h: "center", ...s, ...(s.of ? { c: s.of(v) } : {}) }), z)); r++; };
+  cumRow("Thực tế", b.act, { b: true }, NUM);
+  if (b.plan) { cumRow(planName(m), b.plan, { c: "#6b7f99" }, NUM); cumRow("Chênh", b.act.map((v, i) => v - b.plan[i]), { b: true, of: dc }, SGN); }
+  if (b.budget || b.fc) { g.box(r, 0, r, W, [b.budget ? `Giờ dự kiến ${r1(b.budget)} h` : "", b.fc ? `Dự báo tới hạn ${ddmm(b.fc.day)}: ~${Math.round(b.fc.h)} h (nhịp 4 tuần)` : ""].filter(Boolean).join(" · "), st({ c: "#64748b" })); r++; }
+  r++;
+  g.put(r, 0, burnListTitle(m), TH()); (cmp ? ["Thực tế", "K.hoạch", "Chênh"] : ["Giờ"]).forEach((h, i) => g.put(r, 1 + i, h, TH("center"))); r++;
+  for (const t of b.teams) {
+    g.put(r, 0, t.name, TD()); g.put(r, 1, r1(t.a), TD({ h: "center" }), NUM);
+    if (cmp) { g.put(r, 2, r1(t.k), TD({ h: "center", c: "#6b7f99" }), NUM); g.put(r, 3, r1(t.d), TD({ h: "center", b: true, c: dc(t.d) }), SGN); }
     r++;
   }
-  { const sum = st({ b: true, bt: ["medium", "#1b2a49"], h: "center" });
-    g.put(r, 0, "Tổng", { ...sum, alignment: { horizontal: "left", vertical: "center" } });
-    L.forEach((_, i) => g.put(r, 1 + i, r1(m.teams.reduce((a, t) => a + t.per[i], 0)), sum, NUM));
-    g.put(r, C.tot, r1(m.total), { ...sum, alignment: { horizontal: "right", vertical: "center" } }, NUM); g.put(r, C.pp, 1, { ...sum, alignment: { horizontal: "right", vertical: "center" } }, PCT);
-    r += 3; }
+  r += 2;
   r = title(g, r, 0, W, "8", `Nhân sự theo ${U}`);
   g.put(r, 0, "", TH());
   L.forEach((w, i) => g.put(r, 1 + i, w, TH("center")));

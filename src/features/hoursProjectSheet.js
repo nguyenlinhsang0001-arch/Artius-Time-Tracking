@@ -9,10 +9,10 @@ import { addDays, fmt, mondayOf, parseD } from "../core/date.jsx";
 import { parentRole, roleParentMap } from "../core/domain.jsx";
 import { ddmmyyyy } from "../core/schedule.js";
 import { planHoursOfWeek } from "./planning/planCalc.js";
-import { buildReport } from "./report/reportData.js";
-import { insights, otLevel, prepareReport, shortNames, statusOf } from "./report/reportHtml.js";
+import { buildReport, burnTeams } from "./report/reportData.js";
+import { burnListTitle, burnTitle, insights, otLevel, prepareReport, shortNames, statusOf } from "./report/reportHtml.js";
 import { RSPAN, TD, TH, WA, WB, WN, header, makeGrid, printScale, st, stack, title, toSheet } from "./report/reportXlsx.js";
-import { LINK, NUM, chartXml, dataBars, link, pName, rangeRef } from "./xlsxParts.js";
+import { LINK, NUM, chartXml, dataBars, lineChartXml, link, pName, rangeRef } from "./xlsxParts.js";
 
 const SGN = "+General;-General;0", PCT = "0%", PCT1 = "0.0%", FONT = "Segoe UI";
 const r1 = (h) => Math.round((Number(h) || 0) * 10) / 10;
@@ -203,18 +203,29 @@ function block1(m) {
 function block2(m) {
   const L = m.per.labels, n = L.length, U = m.per.unit;
   const g = makeGrid();
-  const C = { bar: n + 1, tot: n + 2, pp: n + 3, pt: n + 4 };   // không còn cột Tăng ca / Tác vụ chính (tăng ca xem mục 10)
-  const W = C.pt;
+  const C = { fc: n + 1, bar: n + 2, tot: n + 3, pp: n + 4, pt: n + 5 };   // fc: nấc "hạn" của đường dự báo ở mục 7 · không còn cột Tăng ca / Tác vụ chính (tăng ca xem mục 10)
+  const W = C.pt, b = m.burn, cmp = b.teams[0]?.k != null, dc = (v) => (v > 0 ? "#9a3b3b" : "#2f6f55");
   let r = 0;
-  /* mục 7 — giờ mỗi kỳ theo bộ phận (số liệu của biểu đồ cột chồng trong PDF) */
-  r = title(g, r, 0, W, "7", `Giờ theo ${U} · ${m.limited || "cả dự án"}${n ? ` (${L[0]} – ${L[n - 1]})` : ""}`);
-  const RW = Math.max(11, m.teams.length + 2);
-  g.charts.push({ kind: "teams", r, rows: RW, c0: 0, c1: n });   // số liệu của biểu đồ nằm ở các ô ngay sau lưng nó
-  m.teams.forEach((t, i) => g.box(r + RW - 1 - m.teams.length + i, C.bar, r + RW - 1 - m.teams.length + i, W, `   ■ ${t.name}  ${r1(t.h)} h · ${Math.round((t.h / (m.total || 1)) * 100)}%`, st({ sz: 8.5, c: t.color[0] })));
-  r += RW + 1;
+  /* mục 7 — giờ lũy kế so với kế hoạch: biểu đồ đường, bảng số thẳng cột ngay dưới; bên phải: chênh theo bộ phận */
+  r = title(g, r, 0, W, "7", burnTitle(m));
+  const RW = Math.max(12, b.teams.length + 1 - (b.plan ? 3 : 2));
+  g.charts.push({ kind: "burn", r, rows: RW, c0: 0, c1: C.fc });
+  [[burnListTitle(m), C.bar], ...(cmp ? [["Thực tế", C.tot], ["K.hoạch", C.pp], ["Chênh", C.pt]] : [["Giờ", C.tot], ["%", C.pp], ["", C.pt]])].forEach(([h, c]) => g.put(r, c, h, { ...TH(c === C.bar ? "left" : "right"), alignment: { horizontal: c === C.bar ? "left" : "right", vertical: "center", wrapText: true } }));
+  g.height(r, 26);
+  b.teams.forEach((t, i) => {
+    const q = r + 1 + i; g.put(q, C.bar, t.name, TD()); g.put(q, C.tot, r1(t.a), TD({ h: "right", b: !cmp }), NUM);
+    if (cmp) { g.put(q, C.pp, r1(t.k), TD({ h: "right", c: "#6b7f99" }), NUM); g.put(q, C.pt, r1(t.d), TD({ h: "right", b: true, c: dc(t.d) }), SGN); }
+    else { g.put(q, C.pp, t.a / (m.total || 1), TD({ h: "right" }), PCT); g.put(q, C.pt, "", TD()); }
+  });
+  r += RW;
+  g.put(r, 0, "Giờ lũy kế", TH()); L.forEach((w, i) => g.put(r, 1 + i, w, TH("center"))); g.put(r, C.fc, b.fc ? `Hạn ${ddmm(b.fc.day)}` : "", TH("center")); r++;
+  g.put(r, 0, "Thực tế", TD({ sz: 8 })); b.act.forEach((v, i) => g.put(r, 1 + i, r1(v), TD({ b: true, h: "center" }), NUM)); g.put(r, C.fc, "", TD()); r++;
+  if (b.plan) { g.put(r, 0, "Kế hoạch", TD({ sz: 8, c: "#6b7f99" })); b.plan.forEach((v, i) => g.put(r, 1 + i, r1(v), TD({ h: "center", c: "#6b7f99" }), NUM)); g.put(r, C.fc, "", TD()); r++; }
+  r++;
   r = title(g, r, 0, W, "8", `Nhân sự theo ${U}`);
   g.put(r, 0, "", TH());
   L.forEach((w, i) => g.put(r, 1 + i, w, TH("center")));
+  g.put(r, C.fc, "", TH());
   [["", C.bar], ["Tổng", C.tot], ["% dự án", C.pp], ["% bộ phận", C.pt]].forEach(([h, c]) => g.put(r, c, h, TH("right")));
   r++;
   const hmax = Math.max(1, ...m.people.map((p) => p.h)), vmax = Math.max(1, ...m.people.flatMap((p) => p.per));
@@ -222,7 +233,7 @@ function block2(m) {
   for (const d of m.depts) {
     g.put(r, 0, `PHÒNG ${d.name.toUpperCase()}`, st(DK));
     d.teams.reduce((acc, t) => acc.map((v, i) => v + t.per[i]), Array(n).fill(0)).forEach((v, i) => g.put(r, 1 + i, r1(v), st({ ...DK, h: "center", bw: 1 }), NUM));
-    g.put(r, C.bar, "", st(DK)); g.put(r, C.tot, r1(d.h), st({ ...DK, h: "right" }), NUM);
+    g.box(r, C.fc, r, C.bar, "", st(DK)); g.put(r, C.tot, r1(d.h), st({ ...DK, h: "right" }), NUM);
     g.put(r, C.pp, d.h / (m.total || 1), st({ ...DK, h: "right" }), PCT);
     g.put(r, C.pt, "", st(DK));
     r++;
@@ -230,7 +241,7 @@ function block2(m) {
       const [c, bg] = t.color, TS = { bg, c, b: true };
       g.put(r, 0, t.name, st(TS));
       t.per.forEach((v, i) => g.put(r, 1 + i, v ? r1(v) : "·", st({ ...TS, h: "center", bw: 1 }), v ? NUM : undefined));
-      g.put(r, C.bar, "", st(TS)); g.put(r, C.tot, r1(t.h), st({ ...TS, h: "right" }), NUM);
+      g.box(r, C.fc, r, C.bar, "", st(TS)); g.put(r, C.tot, r1(t.h), st({ ...TS, h: "right" }), NUM);
       g.put(r, C.pp, t.h / (m.total || 1), st({ ...TS, h: "right" }), PCT);
       g.put(r, C.pt, "", st(TS));
       r++;
@@ -240,7 +251,7 @@ function block2(m) {
           const a = v ? 0.08 + 0.82 * Math.min(1, v / vmax) : 0;
           g.put(r, 1 + i, v ? r1(v) : "·", st({ h: "center", bw: 1, bg: v ? tintOf(c, 0.12 + 0.83 * Math.min(1, v / vmax)) : null, c: !v ? "#cbd5e1" : 0.12 + 0.83 * Math.min(1, v / vmax) > 0.5 ? "#ffffff" : "#0f172a" }), v ? NUM : undefined);
         });
-        g.put(r, C.bar, bar(p.h / hmax), TD({ c })); g.put(r, C.tot, r1(p.h), TD({ h: "right", b: true }), NUM);
+        g.box(r, C.fc, r, C.bar, bar(p.h / hmax), TD({ c })); g.put(r, C.tot, r1(p.h), TD({ h: "right", b: true }), NUM);
         g.put(r, C.pp, p.h / (m.total || 1), TD({ h: "right" }), PCT);
         g.put(r, C.pt, p.h / (t.h || 1), TD({ h: "right", c: "#64748b" }), PCT);
         r++;
@@ -248,8 +259,8 @@ function block2(m) {
     }
   }
 
-  /* trải hết bề ngang như PDF: mỗi cột kỳ chiếm k cột chung, phần dư dồn vào cột thanh */
-  const F = total(m) - 2 - 4, k = Math.max(1, Math.min(4, Math.floor((F - 2) / n))), spans = [2, ...Array(n).fill(k)]; spans[C.bar] = Math.max(2, F - n * k); spans[C.pt] = 2;
+  /* trải hết bề ngang như PDF: mỗi cột kỳ chiếm k cột chung, phần dư dồn vào cột thanh (tối thiểu 4 cột chung để đủ chỗ cho tên bộ phận ở mục 7) */
+  const F = total(m) - 2 - 4, k = Math.max(1, Math.min(4, Math.floor((F - 4) / (n + 1)))), spans = [2, ...Array(n + 1).fill(k)]; spans[C.bar] = Math.max(4, F - (n + 1) * k); spans[C.pt] = 2;
   return { g, spans };
 }
 
@@ -361,6 +372,7 @@ function monthWeeks(m, ctx) {
   Object.assign(m, { earlier: false, hasPlan: wk.some((x) => x.k > 0), nPastWeeks: past.length, planDone: past.reduce((a, x) => a + x.k, 0), actualDone: past.reduce((a, x) => a + x.a, 0),
     weekLabels: wk.map((x) => ddmm(x.w)), weekRows: { actual: wk.map((x) => x.a), plan: wk.map((x) => x.k), cum: wk.map((x) => (x.past ? (cum += x.a - x.k) : null)) } });
   m.teams.forEach((t) => { t.plan = m.hasPlan ? team[t.id] || 0 : null; });
+  Object.assign(m.burn, { plan: m.hasPlan ? m.per.weeks.map((w) => wk.reduce((a, x) => a + (x.w <= w ? x.k : 0), 0)) : null, upto: past.length ? past[past.length - 1].w : "", teams: burnTeams(m.teams, m.hasPlan && past.length ? team : null) });
 }
 
 function modelOf(p, ctx) {
@@ -384,9 +396,17 @@ export function projSheet(X, p, ctx, backTo) {
       const n = m.weekLabels.length, q = c.r + c.rows, row = (d, vals, rgb, name) => ({ name, f: ref(q + d, 2, 1 + n), vals: vals.map(r1), rgb });   // bảng số ngay dưới: tiêu đề tuần · Thực tế · Kế hoạch
       return { ...at, xml: chartXml({ cats: { f: ref(q, 2, 1 + n), vals: m.weekLabels }, bars: [row(1, m.weekRows.actual, "#2f4b7c", "Thực tế")], total: row(1, m.weekRows.actual), plan: m.hasPlan ? row(2, m.weekRows.plan, "#6b7f99") : null, left, legend: false, labels: false }) };
     }
-    const L = m.per.labels, n = L.length, W = st({ c: "#ffffff", sz: 8, h: "center" }), sum = L.map((_, i) => r1(m.teams.reduce((a, t) => a + t.per[i], 0)));
-    const line = (d, vals) => { vals.forEach((v, i) => G.put(c.r + d, 2 + i, v, W, typeof v === "number" ? NUM : undefined)); return ref(c.r + d, 2, 1 + n); };
-    return { ...at, xml: chartXml({ cats: { f: line(0, L), vals: L }, total: { f: line(1, sum), vals: sum }, bars: m.teams.map((t, i) => { const v = t.per.map(r1); return { name: t.name, f: line(2 + i, v), vals: v, rgb: t.color[0] }; }), left, axis: false, legend: false, labels: n <= 16 }) };
+    /* mục 7: số liệu ghi chữ trắng, liền nhau, ở các ô sau lưng biểu đồ (bảng nhìn thấy bên dưới có ô gộp nên không dùng làm nguồn được). Cột cuối = hạn (điểm dự báo) */
+    const L = m.per.labels, n = L.length, b = m.burn, W = st({ c: "#ffffff", sz: 8, h: "center" }), k = (c.c1 - 1) / (n + 1), N = n + (b.fc ? 1 : 0), pad = b.fc ? [null] : [];
+    let d = 0; const back = (vals) => { vals.forEach((v, i) => { if (v != null) G.put(c.r + d, 2 + i, v, W, typeof v === "number" ? NUM : undefined); }); return { f: ref(c.r + d++, 2, 1 + N), vals }; };
+    const act = b.act.map(r1), lines = [], cats = back(b.fc ? [...L, `Hạn ${ddmm(b.fc.day)}`] : L);
+    if (b.budget) lines.push({ name: "Giờ dự kiến", ...back(Array(N).fill(r1(b.budget))), rgb: "#6b5b3e", dash: "dash", w: 1.25 });
+    if (b.plan) lines.push({ name: "Kế hoạch", ...back([...b.plan.map(r1), ...pad]), rgb: "#8a94a6", marker: n === 1 });
+    if (b.fc) lines.push({ name: "Dự báo tới hạn", ...back([...Array(n - 1).fill(null), act[n - 1], Math.round(b.fc.h)]), rgb: "#2f4b7c", dash: "sysDot", w: 2, marker: true, labels: "t", hide: [n - 1], fmt: "&quot;~&quot;General" });
+    lines.push({ name: "Thực tế", ...back([...act, ...pad]), rgb: "#2f4b7c", w: 2.25, marker: true });
+    /* không có hạn: biểu đồ dừng ở cột kỳ cuối để điểm vẫn thẳng hàng */
+    const end = b.fc ? c.c1 : c.c1 - k;
+    return { from: at.from, to: [at.to[0], end + 1], xml: lineChartXml({ cats, lines, left: wOf(0, 1) / wOf(0, end) }) };
   });
   /* thanh → data bar, gom theo màu */
   const ends = new Map(G.merges.map(({ s, e }) => [`${s.r},${s.c}`, e])), byCol = new Map();

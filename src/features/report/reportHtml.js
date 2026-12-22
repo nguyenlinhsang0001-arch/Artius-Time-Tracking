@@ -191,24 +191,54 @@ ${m.hasPlan ? `<td class="r mono">${f(t.plan || 0)}</td><td class="r mono" style
 /* màu bộ phận với độ đậm a (0…1) — ô heatmap mục 8 tô theo màu bộ phận của dòng */
 const tint = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a.toFixed(2)})`; };
 
-/* trang 2 = MỘT bảng chung cột kỳ cho cả mục 7 (cột chồng giờ theo bộ phận) và mục 8 (nhân sự theo kỳ)
-   → mỗi cột biểu đồ thẳng hàng đúng cột kỳ của bảng. Kỳ = tuần / tháng / quý tuỳ độ dài dự án. */
+export const burnTitle = (m) => `Giờ lũy kế theo ${m.per.unit}${m.burn.plan ? " — thực tế so với kế hoạch" : ""} · ${m.limited || (m.scope ? `giai đoạn ${m.scope}` : "cả dự án")}`;
+export const planName = (m) => (m.scope ? "Kế hoạch (cả dự án)" : "Kế hoạch");   // lưới Kế hoạch không chia giai đoạn
+export const burnListTitle = (m) => (m.burn.teams[0]?.k == null ? "Giờ theo bộ phận" : `Chênh so với kế hoạch · đến hết tuần ${ddmm(m.burn.upto)}`);
+
+/* mục 7: các ô của hàng biểu đồ lũy kế. Đường vẽ bằng SVG co giãn theo bề ngang các cột kỳ (không méo nét), chữ là HTML đặt theo %.
+   Điểm dự báo nằm một nấc bên phải cột kỳ cuối (lấn sang ô danh sách bộ phận). */
+function burnRow(m, n, NR, showN) {
+  const b = m.burn, H = 150, GAP = 56, raw = Math.max(1, ...b.act, ...(b.plan || []), b.budget || 0, b.fc?.h || 0) * 1.1;
+  const p10 = 10 ** Math.floor(Math.log10(raw / 4)), step = [1, 2, 2.5, 5, 10].map((x) => x * p10).find((x) => raw / x <= 5), ymax = Math.ceil(raw / step) * step;
+  const y = (v) => H * (1 - v / ymax), cx = (i) => i * 100 + 50, W = n * 100, X2 = W + (GAP / 717) * W;   // 717px = bề ngang các cột kỳ trên A4 ngang
+  const pts = (a) => a.map((v, i) => `${cx(i)},${y(v).toFixed(1)}`).join(" "), last = b.act[n - 1] || 0, ne = 'fill="none" vector-effect="non-scaling-stroke"';
+  const o = [];
+  for (let v = 0; v <= ymax + 1e-6; v += step) o.push(`<line x1="0" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${v ? "#e2e8f0" : "#94a3b8"}" ${ne}/>`);
+  if (b.budget) o.push(`<line x1="0" x2="${X2}" y1="${y(b.budget).toFixed(1)}" y2="${y(b.budget).toFixed(1)}" stroke="#6b5b3e" stroke-width="1.3" stroke-dasharray="6 4" ${ne}/>`);
+  if (b.plan) o.push(`<polyline points="${pts(b.plan)}" stroke="#8a94a6" stroke-width="1.8" ${ne}/>`);
+  if (b.fc) o.push(`<line x1="${cx(n - 1)}" y1="${y(last).toFixed(1)}" x2="${X2}" y2="${y(b.fc.h).toFixed(1)}" stroke="#2f4b7c" stroke-width="2" stroke-dasharray="2 3" ${ne}/>`);
+  o.push(`<polyline points="${pts(b.act)}" stroke="#2f4b7c" stroke-width="2.4" stroke-linejoin="round" ${ne}/>`);
+  const at = (x, top, t, css = "") => `<div style="position:absolute;left:${((x / W) * 100).toFixed(2)}%;top:${top.toFixed(1)}px;white-space:nowrap;${css}">${t}</div>`;
+  const dot = (x, v, c) => at(x, y(v) - 3.5, "", `width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:${c};border:1px solid #fff`);
+  const halo = "transform:translateX(-50%);text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff;";
+  const above = (i) => !b.plan || b.act[i] >= b.plan[i] || y(b.act[i]) > H - 18;   // số nằm phía không có đường kế hoạch; sát trục thì để phía trên
+  const marks = b.act.map((v, i) => (showN || i === n - 1 ? dot(cx(i), v, "#2f4b7c") + at(cx(i), above(i) ? Math.max(-13, y(v) - 16) : Math.min(H - 13, y(v) + 4), f(v), `${halo}font-size:9px;font-weight:700`) : "")).join("");
+  const lone = b.plan && n === 1 ? dot(cx(0), b.plan[0], "#8a94a6") + at(cx(0), y(b.plan[0]) + 4, f(b.plan[0]), `${halo}font-size:9px;color:#64748b`) : "";   // một kỳ: kế hoạch chỉ là một điểm
+  const fc = b.fc ? dot(X2, b.fc.h, "#2f4b7c") + at(X2, y(b.fc.h) + (y(b.fc.h) > H - 30 ? -17 : 5), `~${Math.round(b.fc.h)}`, `${halo}font-size:9px;font-weight:700;color:#2f4b7c`) + at(X2, H + 2, `Hạn ${ddmm(b.fc.day)}`, "transform:translateX(-50%);font-size:8.5px;color:#64748b") : "";
+  const axis = []; for (let v = 0; v <= ymax + 1e-6; v += step) axis.push(`<div style="position:absolute;right:5px;top:${(y(v) - 6).toFixed(1)}px;font-size:8.5px;color:#94a3b8">${f(v)}</div>`);
+  const key = (c, w, dash, t) => `<span style="display:inline-flex;align-items:center;gap:5px;margin-right:14px"><svg width="22" height="6"><line x1="0" x2="22" y1="3" y2="3" stroke="${c}" stroke-width="${w}" ${dash ? `stroke-dasharray="${dash}"` : ""}/></svg>${t}</span>`;
+  const legend = key("#2f4b7c", 2.4, "", "Thực tế") + (b.plan ? key("#8a94a6", 1.8, "", planName(m)) : "") + (b.budget ? key("#6b5b3e", 1.3, "6 4", `Giờ dự kiến ${f(b.budget)} h`) : "") + (b.fc ? key("#2f4b7c", 2, "2 3", "Dự báo tới hạn theo nhịp 4 tuần") : "");
+  /* danh sách bộ phận: tối đa 7 dòng, còn lại gộp */
+  let list = b.teams; const cmp = list[0]?.k != null;
+  if (list.length > 7) { const keep = new Set([...list].sort((p, q) => (cmp ? Math.abs(q.d) - Math.abs(p.d) : q.a - p.a)).slice(0, 6)), rest = list.filter((x) => !keep.has(x)), S = (k) => rest.reduce((a, x) => a + x[k], 0);
+    list = [...list.filter((x) => keep.has(x)), { name: `${rest.length} bộ phận khác`, a: S("a"), k: cmp ? S("k") : null, d: cmp ? S("d") : null }]; }
+  const mx = Math.max(1, ...list.map((x) => Math.abs(cmp ? x.d : x.a)));
+  const li = list.map((x) => { const w = ((Math.abs(cmp ? x.d : x.a) / mx) * (cmp ? 50 : 100)).toFixed(1), c = cmp && x.d > 0 ? "#9a3b3b" : "#2f4b7c";
+    return `<div style="display:grid;grid-template-columns:96px minmax(0,1fr) 40px;gap:5px;align-items:center;font-size:9px;line-height:1.15;padding:2.5px 0;border-bottom:1px solid #f1f5f9"><span>${E(x.name)}</span><span style="position:relative;height:9px;display:block">${cmp ? '<span style="position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#94a3b8"></span>' : ""}<span style="position:absolute;top:0;bottom:0;width:${w}%;background:${c};${cmp ? (x.d > 0 ? "left:50%" : "right:50%") : "left:0"}"></span></span><b class="mono" style="text-align:right">${cmp ? sgn(x.d) : f(x.a)}</b></div>`; }).join("");
+  const nb = "border:0;";
+  return `<tr class="ch"><td style="${nb}"></td><td colspan="${n}" style="${nb}padding:2px 0 12px;font-size:9px;white-space:nowrap">${legend}</td><td colspan="${NR}" style="${nb}padding:2px 0 0 ${GAP + 40}px;font-size:9px;font-weight:700;vertical-align:top">${burnListTitle(m)}</td></tr>
+<tr class="ch"><td style="${nb}padding:0;vertical-align:top"><div style="position:relative;height:${H}px"><div style="font-size:9px;color:#64748b">Giờ lũy kế</div>${axis.join("")}</div></td><td colspan="${n}" style="${nb}padding:0;vertical-align:top"><div style="position:relative;height:${H}px"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="position:absolute;left:0;top:0;width:100%;height:${H}px;overflow:visible">${o.join("")}</svg>${lone}${marks}${fc}</div></td><td colspan="${NR}" style="${nb}padding:0 0 0 ${GAP + 40}px;vertical-align:top">${li}</td></tr>`;
+}
+
+/* trang 2 = MỘT bảng chung cột kỳ cho cả mục 7 (đường giờ lũy kế) và mục 8 (nhân sự theo kỳ)
+   → mỗi điểm trên đường thẳng hàng đúng cột kỳ của bảng. Kỳ = tuần / tháng / quý tuỳ độ dài dự án. */
 function page2(m) {
   const L = m.per.labels, n = L.length, U = m.per.unit, showN = n <= 16, brk = new Set(m.per.breaks);
   const vmax = Math.max(1, ...m.people.flatMap((p) => p.per)), hmax = Math.max(1, ...m.people.map((p) => p.h));
   const bl = (i) => (brk.has(i) ? "border-left:1.5px dashed #94a3b8;" : "");
   const lab = (w, i) => (showN || i === 0 || brk.has(i) ? w : w.slice(0, 2));
   const NR = 3;   // số cột sau các cột kỳ: Tổng · % dự án · % bộ phận (tăng ca thể hiện ở phần đậm của thanh Tổng)
-  /* mục 7: cột chồng trong từng ô kỳ */
-  const tot = L.map((_, i) => m.teams.reduce((a, t) => a + t.per[i], 0)), tmx = Math.max(1, ...tot), BH = 140;
-  const bars = L.map((_, i) => {
-    const segs = m.teams.filter((t) => t.per[i] > 0)   // column-reverse: bộ phận nhiều giờ nhất nằm dưới cùng
-      .map((t) => `<div style="height:${((t.per[i] / tmx) * BH).toFixed(1)}px;background:${t.color[0]};border-top:1px solid #fff"></div>`).join("");
-    return `<td style="${bl(i)}vertical-align:bottom;padding:0 ${showN ? 5 : 1}px;border-bottom:1.2px solid #94a3b8">
-${showN && tot[i] ? `<div style="text-align:center;font-size:9px;font-weight:700;margin-bottom:1px">${f(tot[i])}</div>` : ""}<div style="display:flex;flex-direction:column-reverse">${segs}</div></td>`;
-  }).join("");
-  const leg = m.teams.map((t) => `<div style="display:flex;align-items:center;gap:5px;margin-top:2px"><span style="width:9px;height:9px;border-radius:2px;background:${t.color[0]}"></span>${E(t.name)} <span class="muted mono">${f(t.h)} h · ${pct(t.h, m.total)}</span></div>`).join("");
-  const chartRow = `<tr class="ch"><td style="vertical-align:bottom;font-size:9px;color:#64748b;border-bottom:1.2px solid #94a3b8">Giờ / ${U}${showN ? "" : `<div>cao nhất ${f(tmx)} h</div>`}</td>${bars}<td colspan="${NR}" style="vertical-align:bottom;padding-left:14px;font-size:9px">${leg}</td></tr>`;
+  const chartRow = burnRow(m, n, NR, showN);
   const head = `<tr><th></th>${L.map((w, i) => `<th class="c" style="${bl(i)}letter-spacing:0;padding:3px 1px;${showN ? "" : "font-size:7.5px"}">${E(lab(w, i))}</th>`).join("")}<th class="r">Tổng</th><th class="r">% dự án</th><th class="r">% bộ phận</th></tr>`;
   const cell = (v, st) => `<td class="w" style="${st}">${showN ? (v ? f(v) : "·") : ""}</td>`;
   const rows = [];
@@ -228,7 +258,7 @@ ${showN && tot[i] ? `<div style="text-align:center;font-size:9px;font-weight:700
   });
   const h8 = `<tr><td colspan="${n + 1 + NR}" style="padding:14px 0 2px;border:0"><h2 style="margin:0"><span class="k">8</span>Nhân sự theo ${U}</h2></td></tr>`;
   const note = `<div class="note">${showN ? "" : "Ô càng đậm càng nhiều giờ; số từng ô xem ở file Excel. "}Thanh ở cột Tổng: giờ của người đó so với người nhiều giờ nhất; phần đậm cuối thanh = tăng ca.</div>`;
-  return `<h2><span class="k">7</span>Giờ theo ${U} · cả dự án ${n ? `(${E(L[0])} – ${E(L[n - 1])})` : ""}</h2>
+  return `<h2><span class="k">7</span>${E(burnTitle(m))}</h2>
 <table class="g p2t" style="table-layout:fixed"><colgroup><col style="width:165px">${L.map(() => "<col>").join("")}<col style="width:190px"><col style="width:60px"><col style="width:72px"></colgroup><tbody>${chartRow}${head.replace("<tr>", '<tr class="lab">').replace(/<th class="r">Tổng<\/th>.*<\/tr>$/, `<th colspan="${NR}"></th></tr>`)}${h8}${head}${rows.join("")}</tbody></table>${note}`;
 }
 
