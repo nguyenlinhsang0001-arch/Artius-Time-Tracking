@@ -1,7 +1,7 @@
 /* ARTIUS TIME v13.84 — nút "PDF · Excel" trong khung chi tiết giai đoạn (Dashboard › Tiến độ dự án). Chỉ Admin / BOD.
    Bấm → chọn phạm vi (cả dự án / chỉ giai đoạn đang xem) → lấy số liệu (reportData) →
      · Tạo PDF: dựng trang (reportHtml) → hộp thoại In (A4 ngang, in màu)
-     · Xuất Excel: cùng số liệu, cùng bố cục 3 sheet (reportXlsx) → tải file .xlsx
+     · Xuất Excel: cùng số liệu, gộp trong 1 sheet xếp dọc (reportXlsx) → tải file .xlsx
    Tên file cả hai: <mã>_PSR_<tên không dấu>_dd-mm-yyyy (reportName). */
 import React, { useEffect, useRef, useState } from "react";
 import { FileDown, FileSpreadsheet, Loader2 } from "lucide-react";

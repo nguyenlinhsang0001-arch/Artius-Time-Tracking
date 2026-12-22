@@ -1,12 +1,11 @@
-/* ARTIUS TIME v13.84 — XUẤT EXCEL BÁO CÁO MỘT DỰ ÁN, cùng số liệu và cùng bố cục với bản PDF (reportHtml):
-     Sheet "1 Tổng quan"            = trang 1 (đầu trang, 4 ô chỉ số, mục 1–2 & 6 bên trái, mục 3–5 bên phải)
-     Sheet "2 Nhân sự theo kỳ"      = trang 2 (mục 7 giờ theo kỳ, mục 8 nhân sự theo kỳ; kỳ = tuần / tháng / quý)
-     Sheet "3 Tác vụ & tăng ca"     = trang 3 (mục 9 tác vụ × nhân sự, mục 10 tăng ca)
-     Chỉ sheet 1 có khối tiêu đề dự án; sheet 2–3 bắt đầu ngay bằng nội dung.
-   Ô số là số thật (cộng / lọc được). Màu, đậm, ô nhiệt theo đúng bản PDF. Biểu đồ cột của mục 1 không có trong Excel
-   (bảng số ngay dưới biểu đồ vẫn đủ); thanh tiến độ vẽ bằng ký tự █.
-   Thư viện: xlsx-js-style (SheetJS + định dạng ô), chỉ tải khi bấm xuất. Sau khi ghi, sửa XML từng sheet (fflate) để có:
-   in A4 ngang vừa 1 trang bề ngang, ẩn đường lưới, cố định dòng tiêu đề, chân trang có số trang. */
+/* ARTIUS TIME v13.85 — XUẤT EXCEL BÁO CÁO MỘT DỰ ÁN, cùng số liệu với bản PDF (reportHtml), TẤT CẢ TRONG 1 SHEET "Báo cáo", xếp dọc:
+     khối 1 = trang 1 PDF (đầu trang, 4 ô chỉ số, mục 1–3 bên trái, các mục còn lại tới 6 bên phải)
+     khối 2 = trang 2 (mục 7 giờ theo kỳ, mục 8 nhân sự theo kỳ; kỳ = tuần / tháng / quý)
+     khối 3 = trang 3 (mục 9 tác vụ × nhân sự, mục 10 tăng ca)
+   Mỗi khối dựng trên lưới riêng rồi stack() đặt vào lưới cột CHUNG: A hạng · B tên · C… cột số rộng đều; cột cần rộng hơn thì gộp nhiều cột chung.
+   Ô số là số thật. Biểu đồ cột không có trong Excel (bảng số vẫn đủ); thanh tiến độ vẽ bằng ký tự █.
+   Thư viện: xlsx-js-style (SheetJS + định dạng ô), chỉ tải khi bấm xuất. Sau khi ghi, sửa XML sheet (fflate) để có:
+   in A4 ngang, mỗi khối một trang, ẩn đường lưới, cố định tên dự án, chân trang có số trang. */
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { ddmmyyyy } from "../../core/schedule.js";
 import { insights, otLevel, prepareReport, shortNames, statusOf } from "./reportHtml.js";
@@ -41,14 +40,14 @@ const textBar = (frac, n = 12) => { const k = Math.max(0, Math.min(n, Math.round
 
 /* lưới ô: put(r, c, giá trị, style, định dạng số) — số giữ là số */
 function makeGrid() {
-  const cells = new Map(), merges = [], heights = {};
+  const cells = new Map(), merges = [], heights = {}, bands = new Map();   // bands: hàng tiêu đề mục → cột cuối
   let maxR = 0, maxC = 0;
   const put = (r, c, v, s, z) => { cells.set(`${r},${c}`, { v, s, z }); if (r > maxR) maxR = r; if (c > maxC) maxC = c; };
   const merge = (r, c, r2, c2) => { if (r2 > r || c2 > c) merges.push({ s: { r, c }, e: { r: r2, c: c2 } }); };
   /* điền cả vùng gộp bằng cùng style (để nền / viền phủ hết vùng) */
   const box = (r, c, r2, c2, v, s, z) => { for (let y = r; y <= r2; y++) for (let x = c; x <= c2; x++) put(y, x, y === r && x === c ? v : "", s, y === r && x === c ? z : undefined); merge(r, c, r2, c2); };
   const height = (r, h) => { heights[r] = h; };
-  return { put, merge, box, height, cells, merges, heights, get maxR() { return maxR; }, get maxC() { return maxC; } };
+  return { put, merge, box, height, cells, merges, heights, bands, get maxR() { return maxR; }, get maxC() { return maxC; } };
 }
 
 function toSheet(X, g, widths) {
@@ -69,6 +68,43 @@ function toSheet(X, g, widths) {
   return ws;
 }
 
+/* lưới cột chung (đơn vị: ký tự) */
+const WA = 6, WB = 38, WN = 8;
+const RSPAN = [3, 2, 2, 1, 1, 2, 1, 1];   // khối 1, nửa phải: 8 cột chiếm bấy nhiêu cột chung
+
+/* xếp các khối { g, spans } từ trên xuống vào một lưới; spans[c] = số cột chung mà cột c của khối chiếm (mặc định 1) */
+function stack(blocks) {
+  const G = makeGrid(), starts = [];
+  const maps = blocks.map(({ g, spans }) => { const a = [0]; for (let c = 0; c <= g.maxC; c++) a.push(a[c] + (spans[c] || 1)); return a; });
+  const last = Math.max(...maps.map((a) => a[a.length - 1])) - 1;
+  let top = 0;
+  blocks.forEach(({ g }, k) => {
+    const at = maps[k], inMerge = new Set(), lastC = Math.max(0, ...g.bands.values());
+    starts.push(top);
+    for (const { s, e } of g.merges) {
+      for (let y = s.r; y <= e.r; y++) for (let x = s.c; x <= e.c; x++) inMerge.add(`${y},${x}`);
+      const wide = g.bands.get(s.r) === lastC && e.c === lastC;   // dải tiêu đề chạm mép phải của khối → kéo tới mép phải cả sheet
+      G.merge(top + s.r, at[s.c], top + e.r, wide ? last : at[e.c + 1] - 1);
+      if (wide) for (let x = at[e.c + 1]; x <= last; x++) G.put(top + s.r, x, "", g.cells.get(`${s.r},${s.c}`).s);
+    }
+    for (const [key, cell] of g.cells) {
+      const [y, x] = key.split(",").map(Number);
+      for (let q = at[x]; q < at[x + 1]; q++) G.put(top + y, q, q === at[x] ? cell.v : "", cell.s, q === at[x] ? cell.z : undefined);
+      if (!inMerge.has(key)) G.merge(top + y, at[x], top + y, at[x + 1] - 1);
+    }
+    for (const [y, h] of Object.entries(g.heights)) G.height(top + Number(y), h);
+    top += g.maxR + 3;   // 2 dòng trống giữa các khối
+  });
+  return { G, starts, widths: [WA, WB, ...Array(Math.max(0, last - 1)).fill(WN)] };
+}
+/* tỉ lệ in: vừa bề ngang A4 ngang và mỗi khối vừa 1 trang; không nhỏ hơn 40% (khối quá dài thì tràn trang).
+   Phải đặt scale chứ không dùng "Fit to" vì Excel bỏ qua ngắt trang thủ công khi bật Fit to. */
+function printScale({ G, starts, widths }) {
+  const wPt = widths.reduce((a, w) => a + (w * 7 + 5) * 0.75, 0);
+  const hPt = starts.map((a, i) => { let h = 0; for (let y = a; y < (starts[i + 1] ?? G.maxR + 1); y++) h += G.heights[y] || 15; return h; });
+  return Math.max(40, Math.min(100, Math.floor(92 * Math.min(780 / wPt, ...hPt.map((h) => 536 / h)))));
+}
+
 /* đầu trang giống PDF: dòng nhãn teal, tên dự án, phạm vi; bên phải trạng thái + giờ xuất */
 function header(g, m, W, big) {
   const p = m.focus, s = p ? statusOf(p, m.thisToday) : null;
@@ -86,11 +122,11 @@ function header(g, m, W, big) {
 const DOT = (k) => String.fromCodePoint(0x2775 + Number(k));
 const title = (g, r, c, c2, k, text) => {
   g.box(r, c, r, c2, `${DOT(k)}  ${text}`, st({ sz: 11, b: true, bg: "#eef2f8", bb: ["medium", "#1b2a49"] }));
-  g.height(r, 21); return r + 1;
+  g.height(r, 21); g.bands.set(r, c2); return r + 1;
 };
 
-/* ─── sheet 1: tổng quan ──────────────────────────────────────────────────── */
-function sheet1(X, m) {
+/* ─── khối 1: tổng quan ──────────────────────────────────────────────────── */
+function block1(m) {
   const nRev = Array.isArray(m.revs) && m.revs.length ? 1 : 0;   // có lịch sử đổi hạn → mục 3, các mục bên phải lùi 1
   const g = makeGrid(), today = m.thisToday, p = m.focus;
   const n = m.weekLabels.length, LW = Math.max(n, 10);   // trái: cột 0 = nhãn, 1..n = tuần (tối thiểu 10 cột cho phần chữ)
@@ -114,7 +150,10 @@ function sheet1(X, m) {
       m.hasPlan && m.nPastWeeks ? `thực tế ${r1(m.actualDone)} / kế hoạch ${r1(m.planDone)} h sau ${m.nPastWeeks} tuần` : "chưa có kế hoạch cho dự án"],
     ["TĂNG CA", `${r1(m.ot)} h  ${m.total ? Math.round(otp) : 0}%`, "#0f172a", `${otTxt} (0–15%)`],
   ];
-  const cuts = [0, Math.round((W + 1) / 4), Math.round((W + 1) / 2), Math.round(((W + 1) * 3) / 4), W + 1];
+  /* 4 ô chia đều theo ĐỘ RỘNG thật (cột đầu rộng hơn các cột số) */
+  const cw = [WA + WB, ...Array(LW + 1).fill(WN), ...RSPAN.map((x) => x * WN)], sumW = cw.reduce((a, x) => a + x, 0);
+  const cutAt = (f) => { let a = 0, c = 0; while (c < cw.length && a + cw[c] / 2 < sumW * f) a += cw[c++]; return c; };
+  const cuts = [0, cutAt(0.25), cutAt(0.5), cutAt(0.75), W + 1];
   kpis.forEach(([l, v, col, s], i) => {
     const c = cuts[i], c2 = cuts[i + 1] - 1 - (i < 3 ? 1 : 0);
     const bd = { left: { style: "thin", color: { rgb: "E2E8F0" } }, right: { style: "thin", color: { rgb: "E2E8F0" } } };
@@ -147,7 +186,7 @@ function sheet1(X, m) {
   insights(m).slice(0, 7).forEach((x, i) => {
     const t = strip(x);
     g.box(r, 0, r, LW, `${i + 1}. ${t}`, st({ wrap: true, c: /^Quá hạn|Vượt định mức/.test(t) ? "#9a3b3b" : "#0f172a" }));
-    g.height(r, Math.max(15, Math.ceil(t.length / Math.max(40, LW * 9 + 10)) * 13));
+    g.height(r, Math.max(15, Math.ceil(t.length / (WA + WB + LW * WN)) * 13));
     r++;
   });
   if (Array.isArray(m.revs) && m.revs.length) {
@@ -242,12 +281,11 @@ function sheet1(X, m) {
   if (gRest.length) grow(`${gRest.length} nhóm khác`, `${gRest.reduce((a, x) => a + x.n, 0)} tác vụ`, gRest.reduce((a, x) => a + x.h, 0), null, "#94a3b8");
   if (m.ot) grow("Tăng ca", `${m.bands.length} khung giờ`, m.ot, m.ot / gmax, "#94a3b8");
 
-  const widths = [13, ...Array(LW).fill(7.5), 2, 30, 13, 11, 9, 9, 17, 9, 8];
-  return { ws: toSheet(X, g, widths), freeze: null };
+  return { g, spans: [2, ...Array(LW + 1).fill(1), ...RSPAN] };
 }
 
-/* ─── sheet 2: giờ theo kỳ (mục 7) + nhân sự theo kỳ (mục 8) — kỳ = tuần / tháng / quý, phủ cả dự án ─ */
-function sheet2(X, m) {
+/* ─── khối 2: giờ theo kỳ (mục 7) + nhân sự theo kỳ (mục 8) — kỳ = tuần / tháng / quý, phủ cả dự án ─ */
+function block2(m) {
   const L = m.per.labels, n = L.length, U = m.per.unit;
   const g = makeGrid();
   const C = { tot: n + 1, pp: n + 2, pt: n + 3 };   // không còn cột Tăng ca / Tác vụ chính (tăng ca xem mục 10)
@@ -271,7 +309,6 @@ function sheet2(X, m) {
     g.put(r, C.tot, r1(m.total), { ...sum, alignment: { horizontal: "right", vertical: "center" } }, NUM); g.put(r, C.pp, 1, { ...sum, alignment: { horizontal: "right", vertical: "center" } }, PCT);
     r += 3; }
   r = title(g, r, 0, W, "8", `Nhân sự theo ${U}`);
-  const hr = r;
   g.put(r, 0, "", TH());
   L.forEach((w, i) => g.put(r, 1 + i, w, TH("center")));
   [["Tổng", C.tot], ["% dự án", C.pp], ["% bộ phận", C.pt]].forEach(([h, c]) => g.put(r, c, h, TH("right")));
@@ -307,11 +344,10 @@ function sheet2(X, m) {
     }
   }
 
-  const widths = [34, ...L.map(() => (n > 16 ? 6.5 : 7.5)), 9, 9, 10];
-  return { ws: toSheet(X, g, widths), freeze: { row: hr + 1, col: 1 } };
+  return { g, spans: [2] };
 }
 
-/* mục 10 — tăng ca gộp, cuối sheet 3 (cột 0–1 = nhân sự, 2 = bộ phận, 3–7 = tác vụ, rồi từng khung OT, tổng) */
+/* mục 10 — tăng ca gộp, cuối khối 3 (cột 0–1 = nhân sự, 2 = bộ phận, 3–7 = tác vụ, rồi từng khung OT, tổng) */
 function otBlock(g, r, W, m) {
   if (m.ot) {
     r += 2;
@@ -344,8 +380,8 @@ function otBlock(g, r, W, m) {
   return r;
 }
 
-/* ─── sheet 3: tác vụ × nhân sự ───────────────────────────────────────────── */
-function sheet3(X, m) {
+/* ─── khối 3: tác vụ × nhân sự ───────────────────────────────────────────── */
+function block3(m) {
   const g = makeGrid();
   const byPerson = m.people.length <= 12;
   const cols = byPerson ? m.people.map((p) => ({ key: p.key, get: (tid) => p.tasks[tid] || 0, total: p.h, ot: p.ot }))
@@ -360,7 +396,6 @@ function sheet3(X, m) {
     for (const t of m.teams) { g.box(r, c, r, c + t.mem.length - 1, t.id, st({ sz: 8, b: true, c: t.color[0], bg: t.color[1], h: "center", bw: 1 })); c += t.mem.length; }
     r++;
   }
-  const hr = r;
   g.put(r, 0, "", TH("center"));
   g.put(r, 1, "", TH());
   cols.forEach((c, i) => {
@@ -412,20 +447,19 @@ function sheet3(X, m) {
   g.put(r, CB, "", SUM);
   r++;
   r = otBlock(g, r, W, m);
-  const widths = [6, 44, ...cols.map(() => 8.5), 9, 7, 12];
-  return { ws: toSheet(X, g, widths), freeze: { row: hr + 1, col: 2 } };
+  const spans = []; spans[CB] = 2;   // cột thanh █ rộng gấp đôi
+  return { g, spans };
 }
 
-/* ─── sửa XML sheet: in A4 ngang vừa bề ngang, ẩn lưới, cố định tiêu đề, chân trang ─── */
-const colName = (c) => { let s = ""; for (c += 1; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + ((c - 1) % 26)) + s; return s; };
+/* ─── sửa XML sheet: in A4 ngang theo tỉ lệ, ngắt trang giữa các khối, ẩn lưới, cố định 3 dòng đầu, chân trang ─── */
 const xmlEsc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-function patchSheetXml(xml, { freeze, footer, fitH = 0 }) {
+function patchSheetXml(xml, { freezeRows, footer, scale, breaks }) {
   let x = xml;
-  if (!/<sheetPr[\s>/]/.test(x)) x = x.replace(/(<worksheet[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
-  const pane = freeze ? `<pane xSplit="${freeze.col}" ySplit="${freeze.row}" topLeftCell="${colName(freeze.col)}${freeze.row + 1}" activePane="bottomRight" state="frozen"/><selection pane="bottomRight"/>` : "";
+  const pane = `<pane ySplit="${freezeRows}" topLeftCell="A${freezeRows + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft"/>`;
   const view = `<sheetViews><sheetView showGridLines="0" workbookViewId="0">${pane}</sheetView></sheetViews>`;
   x = /<sheetViews>[\s\S]*?<\/sheetViews>/.test(x) ? x.replace(/<sheetViews>[\s\S]*?<\/sheetViews>/, view) : x.replace(/(<dimension[^>]*\/>)/, `$1${view}`);
-  const setup = `<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="${fitH}"/><headerFooter><oddFooter>&amp;L&amp;8 ${xmlEsc(footer)}&amp;R&amp;8 Trang &amp;P / &amp;N</oddFooter></headerFooter>`;
+  const brk = breaks.length ? `<rowBreaks count="${breaks.length}" manualBreakCount="${breaks.length}">${breaks.map((y) => `<brk id="${y}" max="16383" man="1"/>`).join("")}</rowBreaks>` : "";
+  const setup = `<pageSetup paperSize="9" orientation="landscape" scale="${scale}"/><headerFooter><oddFooter>&amp;L&amp;8 ${xmlEsc(footer)}&amp;R&amp;8 Trang &amp;P / &amp;N</oddFooter></headerFooter>${brk}`;
   x = /<pageMargins[^>]*\/>/.test(x) ? x.replace(/(<pageMargins[^>]*\/>)/, `$1${setup}`) : x.replace("</sheetData>", `</sheetData>${setup}`);
   return x;
 }
@@ -435,20 +469,20 @@ export async function buildReportXlsx(m) {
   prepareReport(m);
   const X = await loadLib();
   const wb = X.utils.book_new();
-  const sheets = m.total ? [["1 Tổng quan", sheet1(X, m)], ["2 Nhân sự theo kỳ", sheet2(X, m)], ["3 Tác vụ & tăng ca", sheet3(X, m)]] : [];
-  if (!sheets.length) {
+  let blocks;
+  if (m.total) blocks = [block1(m), block2(m), block3(m)];
+  else {
     const g = makeGrid(); header(g, m, 8, true); g.box(4, 0, 4, 8, "Chưa có giờ đã gửi trong phạm vi này.", st({ c: "#64748b" }));
-    sheets.push(["1 Tổng quan", { ws: toSheet(X, g, [14, 10, 10, 10, 10, 10, 10, 10, 10]), freeze: null }]);
+    blocks = [{ g, spans: [2] }];
   }
-  sheets.forEach(([name, s]) => X.utils.book_append_sheet(wb, s.ws, name));
+  const S = stack(blocks);
+  X.utils.book_append_sheet(wb, toSheet(X, S.G, S.widths), "Báo cáo");
   wb.Props = { Title: reportFileName(m), Author: m.me || "ARTIUS TIME", Company: "ARTIUS" };
   const raw = X.write(wb, { bookType: "xlsx", type: "array", compression: true });
   const files = unzipSync(new Uint8Array(raw));
   const footer = reportFileName(m);
-  sheets.forEach(([, s], i) => {
-    const k = `xl/worksheets/sheet${i + 1}.xml`;
-    if (files[k]) files[k] = strToU8(patchSheetXml(strFromU8(files[k]), { freeze: s.freeze, footer, fitH: 1 }));
-  });
+  const k = "xl/worksheets/sheet1.xml";
+  files[k] = strToU8(patchSheetXml(strFromU8(files[k]), { freezeRows: 3, footer, scale: printScale(S), breaks: S.starts.slice(1) }));
   return { name: `${reportFileName(m)}.xlsx`, bytes: zipSync(files, { level: 6 }) };
 }
 
