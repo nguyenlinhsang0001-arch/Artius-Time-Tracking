@@ -287,6 +287,7 @@
    "s_excel|d_otx|read",
    "s_excel|d_server|read",
    "s_excel|db_ts|read",
+   "s_excel|depts|read",
    "s_excel|employees|read",
    "s_excel|plan_grid|read",
    "s_excel|projects|read",

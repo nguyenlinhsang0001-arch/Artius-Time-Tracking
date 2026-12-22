@@ -1,6 +1,6 @@
 /* ARTIUS TIME v13.87 — DỮ LIỆU CHẤM CÔNG (một tháng hoặc toàn bộ): số liệu cho ma trận Tổng hợp trong app (HoursOverview) và file Excel.
      Sheet "Tổng hợp"          : ma trận dự án × nhân sự, lề phải + lề dưới theo kỳ. Ô chọn kỳ (C3): ma trận tính lại bằng công thức.
-     Sheet "Chi tiết nhân sự"  : mỗi dòng = nhân sự + dự án, mỗi cột = một tháng; mỗi người có dòng cộng.
+     Sheet "Chi tiết nhân sự"  : phòng ban › nhân sự › dự án, mỗi cột = một tháng. Có nút +/− của Excel; mở file thì dòng dự án đang thu gọn.
      Mỗi dự án một sheet       : xếp theo tổng giờ từ lớn đến nhỏ. Trên: tổng từng người theo tháng. Dưới: chi tiết từng ngày (có bộ lọc).
      Sheet "Ngoài dự án"       : nghỉ phép, tác vụ chung, trống việc… để tổng các sheet bằng đúng Tổng hợp.
      Sheet "Dữ liệu"           : bảng phẳng dự án · nhân sự · kỳ · giờ — nguồn công thức của Tổng hợp, dùng được cho PivotTable.
@@ -69,7 +69,7 @@ export function buildHours({ cfg, rows, onlyListed = false }) {
     const pid = !r.project_id || r.project_id === NO_PROJECT || isLeaveTask(r.task_id) || isIdleTask(r.task_id) ? OUT : r.project_id;
     const e = empById.get(r.emp_id);
     if (!projs.has(pid)) { const p = projById.get(pid); projs.set(pid, { ...node({ id: pid, code: p?.code || "", name: pid === OUT ? S_OUT : p?.name || "(dự án đã xoá)" }), people: new Map(), rows: [] }); }
-    if (!emps.has(r.emp_id)) emps.set(r.emp_id, { ...node({ id: r.emp_id, code: e?.code || "", name: empNameTag(e), role: roleTitle(e?.role), i: e ? e.i : 1e6 }), projs: new Map() });
+    if (!emps.has(r.emp_id)) emps.set(r.emp_id, { ...node({ id: r.emp_id, code: e?.code || "", name: empNameTag(e), role: roleTitle(e?.role), dept: e?.dept || "", i: e ? e.i : 1e6 }), projs: new Map() });
     const P = projs.get(pid), E = emps.get(r.emp_id);
     if (!P.people.has(r.emp_id)) P.people.set(r.emp_id, node({ id: r.emp_id }));
     if (!E.projs.has(pid)) E.projs.set(pid, node({ id: pid }));
@@ -96,9 +96,13 @@ export function buildHours({ cfg, rows, onlyListed = false }) {
   const cols = [...emps.values()].sort((a, b) => (rIdx.get(a.rid) ?? 999) - (rIdx.get(b.rid) ?? 999) || a.i - b.i || b.h - a.h);
   const sn = shortNames(cols.map((e) => ({ key: e.id, name: e.name.replace(/\s*\(.*\)$/, "") || e.name }))), uq = new Map();
   for (const e of cols) { e.short = sn.get(e.id); const n = (uq.get(e.name) || 0) + 1; uq.set(e.name, n); e.uname = n > 1 ? `${e.name} (${n})` : e.name; }
-  const people = [...emps.values()].sort((a, b) => a.i - b.i || a.name.localeCompare(b.name, "vi"));
+  /* phòng ban (thứ tự ở Thiết lập, chưa có phòng để cuối) › người cùng vai trò đứng cạnh nhau */
+  const dIdx = new Map((cfg.depts || []).map((x, i) => [typeof x === "string" ? x : x?.id || x?.name, i])), byDept = new Map();
+  for (const e of cols) { if (!byDept.has(e.dept)) byDept.set(e.dept, { ...node({ name: e.dept }), people: [] }); const g = byDept.get(e.dept); g.people.push(e); g.h += e.h; g.ot += e.ot; for (const [k, v] of Object.entries(e.m)) add(g.m, k, v); }
+  const depts = [...byDept.values()].sort((a, b) => (!a.name) - (!b.name) || (dIdx.get(a.name) ?? 999) - (dIdx.get(b.name) ?? 999) || a.name.localeCompare(b.name, "vi"));
+  const people = [...emps.values()];
   for (const p of list) p.rows.sort((a, b) => a.ngay.localeCompare(b.ngay) || a.i - b.i);
-  return { months, per, cols, total, projs: list, projOf: projs, people, empOf: emps };
+  return { months, per, cols, total, projs: list, projOf: projs, people, depts, empOf: emps };
 }
 
 /* ─── dựng sheet ──────────────────────────────────────────────────────────── */
@@ -113,7 +117,7 @@ function numCells(g, r, c, d, n, s) {
   const cells = [...d.months.map((k) => [n.m[k]]), ...(d.months.length > 1 ? [[n.h, 1]] : []), [n.ot]];
   cells.forEach(([v, bold], i) => g.put(r, c + i, v ? r2(v) : "", st({ ...s, h: "right", ...(bold ? { b: true } : {}) }), v ? NUM : undefined));
 }
-const LINE = { bb: ["thin", "#f1f5f9"] }, EMP = { bg: "#e8edf5", c: "#1b2a49", b: true }, SUM = { b: true, bt: ["medium", "#1b2a49"] };
+const DEPT = { bg: "#1b2a49", c: "#ffffff", b: true }, LINE = { bb: ["thin", "#f1f5f9"] }, EMP = { bg: "#e8edf5", c: "#1b2a49", b: true }, SUM = { b: true, bt: ["medium", "#1b2a49"] };
 const H1 = st({ sz: 14, b: true }), SUB = st({ c: "#64748b" });
 
 function empSheet(X, d, note) {
@@ -124,20 +128,26 @@ function empSheet(X, d, note) {
   ["Nhân sự", "Vai trò", "Dự án"].forEach((h, i) => g.put(r, i, h, TH()));
   nh.forEach((h, i) => g.put(r, C0 + i, h, TH("right")));
   r++;
-  for (const e of d.people) {
-    g.put(r, 0, e.name, st(EMP)); g.put(r, 1, e.role, st({ ...EMP, b: false })); g.put(r, 2, `Cộng ${e.projs.size} mục`, st({ ...EMP, b: false }));
-    numCells(g, r, C0, d, e, EMP); r++;
-    const mine = d.projs.filter((p) => e.projs.has(p.id)).sort((a, b) => (a.id === OUT) - (b.id === OUT) || e.projs.get(b.id).h - e.projs.get(a.id).h);
-    for (const p of mine) {
-      g.put(r, 0, e.name, TD({ c: "#94a3b8" })); g.put(r, 1, e.role, TD({ c: "#94a3b8" }));
-      g.put(r, 2, pName(p), TD({ c: LINK })); links.push([r, 2, p.sheet]);
-      numCells(g, r, C0, d, e.projs.get(p.id), LINE); r++;
+  const lv = [];   // [dòng, cấp nhóm] — 1 = nhân sự, 2 = dự án (thu gọn sẵn)
+  for (const dp of d.depts) {
+    g.put(r, 0, dp.name ? `PHÒNG ${dp.name.toUpperCase()}` : "CHƯA CÓ PHÒNG BAN", st(DEPT)); g.put(r, 1, `${dp.people.length} nhân sự`, st({ ...DEPT, b: false })); g.put(r, 2, "", st(DEPT));
+    numCells(g, r, C0, d, dp, DEPT); r++;
+    for (const e of dp.people) {
+      g.put(r, 0, `  ${e.name}`, st(EMP)); g.put(r, 1, e.role, st({ ...EMP, b: false })); g.put(r, 2, `Cộng ${e.projs.size} mục`, st({ ...EMP, b: false }));
+      numCells(g, r, C0, d, e, EMP); lv.push([r, 1]); r++;
+      const mine = d.projs.filter((p) => e.projs.has(p.id)).sort((x, y) => (x.id === OUT) - (y.id === OUT) || e.projs.get(y.id).h - e.projs.get(x.id).h);
+      for (const p of mine) {
+        g.put(r, 0, `  ${e.name}`, TD({ c: "#94a3b8" })); g.put(r, 1, e.role, TD({ c: "#94a3b8" }));
+        g.put(r, 2, pName(p), TD({ c: LINK })); links.push([r, 2, p.sheet]);
+        numCells(g, r, C0, d, e.projs.get(p.id), LINE); lv.push([r, 2]); r++;
+      }
     }
   }
   g.put(r, 0, "Tổng cộng", st(SUM)); g.put(r, 1, "", st(SUM)); g.put(r, 2, "", st(SUM)); numCells(g, r, C0, d, d.total, SUM);
   const ws = toSheet(X, g, [26, 24, 44, ...nh.map(() => 10)]);
   links.forEach(([y, c, s]) => link(ws, X, y, c, s));
-  return { ws, freeze: [4, 3] };
+  lv.forEach(([y, n]) => { Object.assign(ws["!rows"][y], n === 2 ? { level: 2, hidden: true } : { level: 1 }); });
+  return { ws, freeze: [4, 3], fold: lv.filter(([, n]) => n === 1).map(([y]) => y + 1) };
 }
 
 /* sheet "Dữ liệu": một dòng = dự án (hạng) × nhân sự × kỳ; cả hai lề lẫn ma trận của Tổng hợp cộng từ đây */
@@ -167,8 +177,8 @@ function matrixSheet(X, d, note, nData) {
   const SEL = ab(2, 2), ALL = "Toàn bộ", crit = `IF(${SEL}="${ALL}","*",${SEL})`;
   g.box(2, 0, 2, 1, `Chọn ${d.per.unit} để xem ▸`, st({ b: true, h: "right" }));
   g.box(2, 2, 2, 4, ALL, st({ b: true, c: "#1b2a49", bg: "#fdf3d7", h: "center", bb: ["medium", "#b9863f"] })); g.height(2, 20);
-  /* tiêu đề: tên đầy đủ (chữ dọc) + mã vai trò */
-  const V = { ...st({ b: true, h: "center" }), alignment: { textRotation: 90, horizontal: "center", vertical: "bottom" } };
+  /* tiêu đề: tên đầy đủ (nghiêng 60 độ) + mã vai trò */
+  const V = { ...st({ b: true, h: "center" }), alignment: { textRotation: 60, horizontal: "center", vertical: "bottom" } };
   g.height(4, 118); g.put(4, 1, "", st());
   g.put(5, 0, "#", TH("center")); g.put(5, 1, "Dự án", TH());
   d.cols.forEach((e, j) => { g.put(4, C0 + j, e.uname, V); g.put(5, C0 + j, e.rid, { ...TH("center"), font: { ...TH().font, sz: 7 } }); });
@@ -236,10 +246,16 @@ function projSheet(X, d, p) {
 
 /* ẩn đường lưới, cố định dòng / cột đầu, in A4 ngang vừa bề ngang */
 const colName = (c) => { let s = ""; for (c += 1; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + ((c - 1) % 26)) + s; return s; };
-function patch(xml, { freeze: [fr, fc], extra = "" }) {
+function patch(xml, { freeze: [fr, fc], extra = "", fold = null }) {
   const view = `<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane${fc ? ` xSplit="${fc}"` : ""} ySplit="${fr}" topLeftCell="${colName(fc)}${fr + 1}" activePane="${fc ? "bottomRight" : "bottomLeft"}" state="frozen"/><selection pane="${fc ? "bottomRight" : "bottomLeft"}"/></sheetView></sheetViews>`;
   let x = xml.replace(/<sheetViews>[\s\S]*?<\/sheetViews>/, view);
-  if (!/<sheetPr[\s>/]/.test(x)) x = x.replace(/(<worksheet[^>]*>)/, '$1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>');
+  /* fold: các dòng nhân sự đang thu gọn (dòng cộng nằm TRÊN chi tiết) */
+  if (!/<sheetPr[\s>/]/.test(x)) x = x.replace(/(<worksheet[^>]*>)/, `$1<sheetPr>${fold ? '<outlinePr summaryBelow="0"/>' : ""}<pageSetUpPr fitToPage="1"/></sheetPr>`);
+  if (fold) {
+    const on = new Set(fold.map(String));
+    x = x.replace(/<row r="(\d+)"/g, (t, n) => (on.has(n) ? `${t} collapsed="1"` : t));
+    x = x.replace(/<sheetFormatPr[^>]*\/>/, '<sheetFormatPr defaultRowHeight="15" outlineLevelRow="2"/>');
+  }
   if (extra) x = x.replace(/<hyperlinks>|<pageMargins/, (t) => extra + t);   // thứ tự XML: định dạng có điều kiện · danh sách chọn · link · lề
   return x.replace(/(<pageMargins[^>]*\/>)/, '$1<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>');
 }

@@ -7,6 +7,7 @@
      · (bổ sung tại chỗ) Ma trận tự dàn theo màn hình: cột giãn hết bề ngang, dòng giãn theo chiều cao, chữ to theo ô.
      · Excel dữ liệu chấm công: sheet đầu là đúng ma trận đó, ô C3 chọn kỳ thì tính lại bằng công thức (nguồn: sheet "Dữ liệu");
        danh sách nhân sự › dự án × tháng chuyển sang sheet 2 "Chi tiết nhân sự".
+     · (bổ sung tại chỗ) Excel: "Chi tiết nhân sự" gom theo phòng ban › nhân sự › dự án, mở file thì dòng dự án thu gọn sẵn (nút 1 2 3 / +); tên ở ma trận nghiêng 60 độ.
      · Kỳ tự gộp: 1 tháng → tuần · ≤ 12 tháng → tháng · ≤ 36 tháng → quý · dài hơn → năm. Code: features/HoursOverview.jsx, hoursExport.js.
    Mới ở v13.86 — XUẤT DỮ LIỆU CHẤM CÔNG theo tháng / toàn bộ (tab Bảng công › Xuất Excel).
      · Nút Xuất Excel mở bảng chọn: bảng công đang xem (như cũ) · một tháng · toàn bộ từ lần chấm đầu tiên.
