@@ -8,6 +8,7 @@
      · Code: features/hoursProjectSheet.js (dự án), hoursOutSheet.js (Ngoài dự án), xlsxParts.js (biểu đồ, data bar).
      · Mục 7 của báo cáo (PDF, Excel của Dashboard, sheet dự án): cột chồng giờ theo bộ phận → GIỜ LŨY KẾ thực tế so với kế hoạch và giờ dự kiến,
        dự báo tới hạn theo nhịp 4 tuần, chênh theo từng bộ phận (gồm bộ phận có kế hoạch mà chưa ai chấm). Số liệu: reportData.burn.
+     · Mục Phòng ban & bộ phận bỏ cột K.hoạch / Chênh (trùng mục 7); mục 7 ghi đủ Thực tế · K.hoạch · Chênh và dòng Tổng = ô "So với kế hoạch".
    Mới ở v13.87 — MA TRẬN TỔNG HỢP giờ công trong một màn hình.
      · Bảng công › Tổng hợp (cạnh Tuần / Tháng): dự án × nhân sự ở giữa, theo kỳ ở lề phải (từng dự án) và lề dưới (từng người).
        Bấm kỳ / tên người / tên dự án / một ô → cả bảng lọc theo, dòng trên cùng ghi số giờ chính xác.

@@ -4,6 +4,7 @@
    Chỉ dùng HTML + SVG tĩnh để bản in sắc nét, không cần thư viện. Bố cục đã duyệt ở bản mẫu "Đề xuất gộp A + C". */
 import { ddmmyyyy } from "../../core/schedule.js";
 import { reportFileName } from "./reportName.js";
+import { burnSum } from "./reportData.js";
 
 const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const f = (h) => { const v = Math.round((Number(h) || 0) * 10) / 10; return String(+v.toFixed(1)); };
@@ -170,14 +171,14 @@ ${m.earlier ? `<div class="note">"Trước đó" = gộp các tuần trước ${
   const showQ = m.teams.some((t) => t.quota != null);
   const trs = [];
   m.depts.forEach((d) => {
-    trs.push(`<tr class="dept"><td>PHÒNG ${E(d.name.toUpperCase())}</td><td class="r">${d.teams.reduce((a, t) => a + t.mem.length, 0)}</td><td class="r mono">${f(d.h)}</td><td class="r mono">${pct(d.h, m.total)}</td>${m.hasPlan ? `<td class="r mono">${f(d.teams.reduce((a, t) => a + (t.plan || 0), 0))}</td><td class="r mono">${sgn(d.teams.reduce((a, t) => a + t.actualDone - (t.plan || 0), 0))}</td>` : ""}${showQ ? "<td></td>" : ""}<td class="r mono">${f(d.ot)}</td></tr>`);
+    trs.push(`<tr class="dept"><td>PHÒNG ${E(d.name.toUpperCase())}</td><td class="r">${d.teams.reduce((a, t) => a + t.mem.length, 0)}</td><td class="r mono">${f(d.h)}</td><td class="r mono">${pct(d.h, m.total)}</td>${showQ ? "<td></td>" : ""}<td class="r mono">${f(d.ot)}</td></tr>`);
     d.teams.forEach((t) => {
       const sh = Math.round((t.h / (m.total || 1)) * 100), qo = t.quota != null && sh > t.quota;
       trs.push(`<tr><td><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${t.color[0]};margin-right:5px"></span>${E(t.name)}</td><td class="r mono">${t.mem.length}</td><td class="r mono"><b>${f(t.h)}</b></td><td class="r mono">${sh}%</td>
-${m.hasPlan ? `<td class="r mono">${f(t.plan || 0)}</td><td class="r mono" style="color:${t.actualDone > (t.plan || 0) ? "#9a3b3b" : "#2f6f55"}">${sgn(t.actualDone - (t.plan || 0))}</td>` : ""}${showQ ? `<td class="r mono" style="color:${qo ? "#9a3b3b" : "#0f172a"}">${t.quota != null ? `${t.quota}%${qo ? " ▲" : ""}` : "—"}</td>` : ""}<td class="r mono">${t.ot ? f(t.ot) : "—"}</td></tr>`);
+${showQ ? `<td class="r mono" style="color:${qo ? "#9a3b3b" : "#0f172a"}">${t.quota != null ? `${t.quota}%${qo ? " ▲" : ""}` : "—"}</td>` : ""}<td class="r mono">${t.ot ? f(t.ot) : "—"}</td></tr>`);
     });
   });
-  const dept = `<div class="sec"><h2><span class="k">${hasRev ? 5 : 4}</span>Phòng ban &amp; bộ phận</h2><table class="g"><thead><tr><th>Phòng ban › Bộ phận</th><th class="r">Người</th><th class="r">Giờ</th><th class="r">%</th>${m.hasPlan ? '<th class="r">K.hoạch</th><th class="r">Chênh</th>' : ""}${showQ ? '<th class="r">Đ.mức</th>' : ""}<th class="r">T.ca</th></tr></thead>${trs.join("")}</table></div>`;
+  const dept = `<div class="sec"><h2><span class="k">${hasRev ? 5 : 4}</span>Phòng ban &amp; bộ phận</h2><table class="g"><thead><tr><th>Phòng ban › Bộ phận</th><th class="r">Người</th><th class="r">Giờ</th><th class="r">%</th>${showQ ? '<th class="r">Đ.mức</th>' : ""}<th class="r">T.ca</th></tr></thead>${trs.join("")}</table></div>`;
   const gmax = Math.max(1, ...m.groups.map((g) => g.h));
   const gShow = m.groups.slice(0, 7), gRest = m.groups.slice(7);
   const grows = gShow.map((g) => `<tr><td>${E(g.name)}</td><td class="r mono muted">${g.n} tác vụ</td><td style="width:30%">${bar(g.h / gmax, "#2f4b7c", 5)}</td><td class="r mono"><b>${f(g.h)}</b></td><td class="r mono">${pct(g.h, m.total)}</td></tr>`).join("")
@@ -200,7 +201,7 @@ export const burnListTitle = (m) => (m.burn.teams[0]?.k == null ? "Giờ theo b�
 function burnRow(m, n, NR, showN) {
   const b = m.burn, H = 150, GAP = 56, raw = Math.max(1, ...b.act, ...(b.plan || []), b.budget || 0, b.fc?.h || 0) * 1.1;
   const p10 = 10 ** Math.floor(Math.log10(raw / 4)), step = [1, 2, 2.5, 5, 10].map((x) => x * p10).find((x) => raw / x <= 5), ymax = Math.ceil(raw / step) * step;
-  const y = (v) => H * (1 - v / ymax), cx = (i) => i * 100 + 50, W = n * 100, X2 = W + (GAP / 717) * W;   // 717px = bề ngang các cột kỳ trên A4 ngang
+  const y = (v) => H * (1 - v / ymax), cx = (i) => i * 100 + 50, W = n * 100, X2 = W + (GAP / 667) * W;   // 667px = bề ngang các cột kỳ trên A4 ngang
   const pts = (a) => a.map((v, i) => `${cx(i)},${y(v).toFixed(1)}`).join(" "), last = b.act[n - 1] || 0, ne = 'fill="none" vector-effect="non-scaling-stroke"';
   const o = [];
   for (let v = 0; v <= ymax + 1e-6; v += step) o.push(`<line x1="0" x2="${W}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${v ? "#e2e8f0" : "#94a3b8"}" ${ne}/>`);
@@ -222,9 +223,14 @@ function burnRow(m, n, NR, showN) {
   let list = b.teams; const cmp = list[0]?.k != null;
   if (list.length > 7) { const keep = new Set([...list].sort((p, q) => (cmp ? Math.abs(q.d) - Math.abs(p.d) : q.a - p.a)).slice(0, 6)), rest = list.filter((x) => !keep.has(x)), S = (k) => rest.reduce((a, x) => a + x[k], 0);
     list = [...list.filter((x) => keep.has(x)), { name: `${rest.length} bộ phận khác`, a: S("a"), k: cmp ? S("k") : null, d: cmp ? S("d") : null }]; }
-  const mx = Math.max(1, ...list.map((x) => Math.abs(cmp ? x.d : x.a)));
-  const li = list.map((x) => { const w = ((Math.abs(cmp ? x.d : x.a) / mx) * (cmp ? 50 : 100)).toFixed(1), c = cmp && x.d > 0 ? "#9a3b3b" : "#2f4b7c";
-    return `<div style="display:grid;grid-template-columns:96px minmax(0,1fr) 40px;gap:5px;align-items:center;font-size:9px;line-height:1.15;padding:2.5px 0;border-bottom:1px solid #f1f5f9"><span>${E(x.name)}</span><span style="position:relative;height:9px;display:block">${cmp ? '<span style="position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#94a3b8"></span>' : ""}<span style="position:absolute;top:0;bottom:0;width:${w}%;background:${c};${cmp ? (x.d > 0 ? "left:50%" : "right:50%") : "left:0"}"></span></span><b class="mono" style="text-align:right">${cmp ? sgn(x.d) : f(x.a)}</b></div>`; }).join("");
+  const mx = Math.max(1, ...list.map((x) => Math.abs(cmp ? x.d : x.a))), GC = cmp ? "100px 34px 36px minmax(0,1fr) 40px" : "100px minmax(0,1fr) 40px";
+  const row = (cs, css = "border-bottom:1px solid #f1f5f9") => `<div style="display:grid;grid-template-columns:${GC};gap:5px;align-items:center;font-size:9px;line-height:1.15;padding:2px 0;${css}">${cs.map((t, i) => `<span class="mono" style="display:block;${i ? "text-align:right" : ""}">${t}</span>`).join("")}</div>`;
+  const mark = (x) => { const w = ((Math.abs(cmp ? x.d : x.a) / mx) * (cmp ? 50 : 100)).toFixed(1), c = cmp && x.d > 0 ? "#9a3b3b" : "#2f4b7c";
+    return `<span style="position:relative;height:9px;display:block">${cmp ? '<span style="position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#94a3b8"></span>' : ""}<span style="position:absolute;top:0;bottom:0;width:${w}%;background:${c};${cmp ? (x.d > 0 ? "left:50%" : "right:50%") : "left:0"}"></span></span>`; };
+  const s = burnSum(b.teams);
+  const li = (cmp ? row(["", "Thực tế", "K.hoạch", "", "Chênh"], "color:#64748b;border-bottom:1.2px solid #1b2a49") : "")
+    + list.map((x) => row(cmp ? [E(x.name), f(x.a), `<span class="muted">${f(x.k)}</span>`, mark(x), `<b style="color:${x.d > 0 ? "#9a3b3b" : "#2f6f55"}">${sgn(x.d)}</b>`] : [E(x.name), mark(x), `<b>${f(x.a)}</b>`])).join("")
+    + (cmp ? row(["Tổng", f(s.a), f(s.k), "", sgn(s.d)], "font-weight:700;border-top:1.2px solid #1b2a49") : "");
   const nb = "border:0;";
   return `<tr class="ch"><td style="${nb}"></td><td colspan="${n}" style="${nb}padding:2px 0 12px;font-size:9px;white-space:nowrap">${legend}</td><td colspan="${NR}" style="${nb}padding:2px 0 0 ${GAP + 40}px;font-size:9px;font-weight:700;vertical-align:top">${burnListTitle(m)}</td></tr>
 <tr class="ch"><td style="${nb}padding:0;vertical-align:top"><div style="position:relative;height:${H}px"><div style="font-size:9px;color:#64748b">Giờ lũy kế</div>${axis.join("")}</div></td><td colspan="${n}" style="${nb}padding:0;vertical-align:top"><div style="position:relative;height:${H}px"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="position:absolute;left:0;top:0;width:100%;height:${H}px;overflow:visible">${o.join("")}</svg>${lone}${marks}${fc}</div></td><td colspan="${NR}" style="${nb}padding:0 0 0 ${GAP + 40}px;vertical-align:top">${li}</td></tr>`;
@@ -259,7 +265,7 @@ function page2(m) {
   const h8 = `<tr><td colspan="${n + 1 + NR}" style="padding:14px 0 2px;border:0"><h2 style="margin:0"><span class="k">8</span>Nhân sự theo ${U}</h2></td></tr>`;
   const note = `<div class="note">${showN ? "" : "Ô càng đậm càng nhiều giờ; số từng ô xem ở file Excel. "}Thanh ở cột Tổng: giờ của người đó so với người nhiều giờ nhất; phần đậm cuối thanh = tăng ca.</div>`;
   return `<h2><span class="k">7</span>${E(burnTitle(m))}</h2>
-<table class="g p2t" style="table-layout:fixed"><colgroup><col style="width:165px">${L.map(() => "<col>").join("")}<col style="width:190px"><col style="width:60px"><col style="width:72px"></colgroup><tbody>${chartRow}${head.replace("<tr>", '<tr class="lab">').replace(/<th class="r">Tổng<\/th>.*<\/tr>$/, `<th colspan="${NR}"></th></tr>`)}${h8}${head}${rows.join("")}</tbody></table>${note}`;
+<table class="g p2t" style="table-layout:fixed"><colgroup><col style="width:165px">${L.map(() => "<col>").join("")}<col style="width:240px"><col style="width:60px"><col style="width:72px"></colgroup><tbody>${chartRow}${head.replace("<tr>", '<tr class="lab">').replace(/<th class="r">Tổng<\/th>.*<\/tr>$/, `<th colspan="${NR}"></th></tr>`)}${h8}${head}${rows.join("")}</tbody></table>${note}`;
 }
 
 /* mục 10 — tăng ca gộp (cuối trang 3) */

@@ -55,6 +55,9 @@ export async function fetchReportSource(project, cfg) {
 /* ─── tính ────────────────────────────────────────────────────────────────── */
 const add = (o, k, v) => { o[k] = (o[k] || 0) + v; };
 
+/* dòng Tổng của mục 7 = ô "So với kế hoạch" ở trang 1 */
+export const burnSum = (list) => list.reduce((s, x) => ({ a: s.a + x.a, k: s.k + (x.k || 0), d: s.d + (x.d || 0) }), { a: 0, k: 0, d: 0 });
+
 /* chênh giờ theo bộ phận: vượt nhiều nhất → thiếu nhiều nhất; planOf = null → không so, chỉ có giờ */
 export function burnTeams(teams, planOf) {
   if (!planOf) return teams.map((t) => ({ name: t.name, a: t.h, k: null, d: null }));

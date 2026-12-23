@@ -9,6 +9,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { ddmmyyyy } from "../../core/schedule.js";
 import { burnListTitle, burnTitle, planName, insights, otLevel, prepareReport, shortNames, statusOf } from "./reportHtml.js";
+import { burnSum } from "./reportData.js";
 import { reportFileName } from "./reportName.js";
 
 let MOD = null;
@@ -233,36 +234,21 @@ function block1(m) {
 
   q = title(g, q, RC, W, String(nRev + 4), "Phòng ban & bộ phận");
   const showQ = m.teams.some((t) => t.quota != null);
-  const dh = ["Phòng ban › Bộ phận", "Người", "Giờ", "%", ...(m.hasPlan ? ["K.hoạch", "Chênh"] : []), ...(showQ ? ["Đ.mức"] : []), "T.ca"];
-  dh.forEach((h, i) => g.put(q, RC + i, h, TH(i ? "right" : "left")));
+  /* ai dùng bao nhiêu giờ; so với kế hoạch xem ở mục 7 (không lặp lại ở đây). 8 cột của nửa phải: tên 0–1 · Người 2 · Giờ 3–4 · % 5 · Đ.mức 6 · T.ca 7 (không có định mức: 6–7) */
+  const cell = (i, v, s, z) => { const [a, z1] = [[0, 1], [2, 2], [3, 4], [5, 5], [6, 6], [showQ ? 7 : 6, 7]][i]; if (a === z1) g.put(q, RC + a, v, s, z); else g.box(q, RC + a, q, RC + z1, v, s, z); };
+  ["Phòng ban › Bộ phận", "Người", "Giờ", "%", "Đ.mức", "T.ca"].forEach((h, i) => { if (i !== 4 || showQ) cell(i, h, TH(i ? "right" : "left")); });
   q++;
-  const DK = { bg: "#1b2a49", c: "#ffffff", b: true };
+  const DK = { bg: "#1b2a49", c: "#ffffff", b: true }, DR = st({ ...DK, h: "right" });
   for (const d of m.depts) {
-    let c = RC;
-    g.put(q, c++, `PHÒNG ${d.name.toUpperCase()}`, st(DK));
-    g.put(q, c++, d.teams.reduce((a, t) => a + t.mem.length, 0), st({ ...DK, h: "right" }), NUM);
-    g.put(q, c++, r1(d.h), st({ ...DK, h: "right" }), NUM);
-    g.put(q, c++, d.h / (m.total || 1), st({ ...DK, h: "right" }), PCT);
-    if (m.hasPlan) {
-      g.put(q, c++, r1(d.teams.reduce((a, t) => a + (t.plan || 0), 0)), st({ ...DK, h: "right" }), NUM);
-      g.put(q, c++, r1(d.teams.reduce((a, t) => a + t.actualDone - (t.plan || 0), 0)), st({ ...DK, h: "right" }), SGN);
-    }
-    if (showQ) g.put(q, c++, "", st(DK));
-    g.put(q, c++, r1(d.ot), st({ ...DK, h: "right" }), NUM);
+    cell(0, `PHÒNG ${d.name.toUpperCase()}`, st(DK)); cell(1, d.teams.reduce((a, t) => a + t.mem.length, 0), DR, NUM);
+    cell(2, r1(d.h), DR, NUM); cell(3, d.h / (m.total || 1), DR, PCT); if (showQ) cell(4, "", DR); cell(5, r1(d.ot), DR, NUM);
     q++;
     for (const t of d.teams) {
       const sh = t.h / (m.total || 1), qo = t.quota != null && Math.round(sh * 100) > t.quota;
-      c = RC;
-      g.put(q, c++, `■ ${t.name}`, { ...TD(), font: { name: FONT, sz: 9, color: { rgb: hx(t.color[0]) } } });
-      g.put(q, c++, t.mem.length, TD({ h: "right" }), NUM);
-      g.put(q, c++, r1(t.h), TD({ h: "right", b: true }), NUM);
-      g.put(q, c++, sh, TD({ h: "right" }), PCT);
-      if (m.hasPlan) {
-        g.put(q, c++, r1(t.plan || 0), TD({ h: "right" }), NUM);
-        g.put(q, c++, r1(t.actualDone - (t.plan || 0)), TD({ h: "right", c: t.actualDone > (t.plan || 0) ? "#9a3b3b" : "#2f6f55" }), SGN);
-      }
-      if (showQ) g.put(q, c++, t.quota != null ? `${t.quota}%${qo ? " ▲" : ""}` : "—", TD({ h: "right", c: qo ? "#9a3b3b" : "#0f172a" }));
-      g.put(q, c++, t.ot ? r1(t.ot) : "—", TD({ h: "right" }), t.ot ? NUM : undefined);
+      cell(0, `■ ${t.name}`, { ...TD(), font: { name: FONT, sz: 9, color: { rgb: hx(t.color[0]) } } });
+      cell(1, t.mem.length, TD({ h: "right" }), NUM); cell(2, r1(t.h), TD({ h: "right", b: true }), NUM); cell(3, sh, TD({ h: "right" }), PCT);
+      if (showQ) cell(4, t.quota != null ? `${t.quota}%${qo ? " ▲" : ""}` : "—", TD({ h: "right", c: qo ? "#9a3b3b" : "#0f172a" }));
+      cell(5, t.ot ? r1(t.ot) : "—", TD({ h: "right" }), t.ot ? NUM : undefined);
       q++;
     }
   }
@@ -309,6 +295,8 @@ function block2(m) {
     if (cmp) { g.put(r, 2, r1(t.k), TD({ h: "center", c: "#6b7f99" }), NUM); g.put(r, 3, r1(t.d), TD({ h: "center", b: true, c: dc(t.d) }), SGN); }
     r++;
   }
+  if (cmp) { const s = burnSum(b.teams), sm = (h, c) => st({ b: true, bt: ["medium", "#1b2a49"], h, ...(c ? { c } : {}) });
+    g.put(r, 0, "Tổng", sm("left")); g.put(r, 1, r1(s.a), sm("center"), NUM); g.put(r, 2, r1(s.k), sm("center"), NUM); g.put(r, 3, r1(s.d), sm("center", dc(s.d)), SGN); r++; }
   r += 2;
   r = title(g, r, 0, W, "8", `Nhân sự theo ${U}`);
   g.put(r, 0, "", TH());
