@@ -18,6 +18,7 @@ import { projSheet } from "./hoursProjectSheet.js";
 import { outSheet } from "./hoursOutSheet.js";
 import { loadDeadlineRevs } from "./deadlineStore.js";
 import { loadRates } from "./levelRates.js";
+import { loadOverheadBase } from "./overheadStore.js";
 import { joinYears, normalizeYear } from "./planning/planCalc.js";
 import { loadPlan } from "./planning/planStore.js";
 import { shortNames } from "./report/reportHtml.js";
@@ -228,13 +229,13 @@ function matrixSheet(X, d, note, nData) {
 }
 
 /* ─── xuất ────────────────────────────────────────────────────────────────── */
-export async function hoursWorkbook({ cfg, rows, ym = null, onlyListed = false, plan = null, y0 = 0, nY = 0, unsent = [], revs = null, rates = null, me = "", now = new Date() }) {
+export async function hoursWorkbook({ cfg, rows, ym = null, onlyListed = false, plan = null, y0 = 0, nY = 0, unsent = [], revs = null, rates = null, base = null, me = "", now = new Date() }) {
   const d = buildHours({ cfg, rows, onlyListed, rates });
   if (!d.months.length) return null;
   const X = await loadLib(), wb = X.utils.book_new();
   const span = d.months.length > 1 ? `${mLabel(d.months[0])} – ${mLabel(d.months[d.months.length - 1])}` : mLabel(d.months[0]);
   const note = `${span} · ${r2(d.total.h)} h đã gửi · ${d.people.length} nhân sự · ${d.projs.filter((p) => p.id !== OUT).length} dự án · xuất ngày ${now.toLocaleDateString("vi-VN")}`;
-  const ctx = { cfg, plan, y0, nY, unsent, revs, rates, me, onlyListed, std: weeklyTarget(cfg.hours) || 44, ym, now, span };
+  const ctx = { cfg, plan, y0, nY, unsent, revs, rates, base, me, onlyListed, std: weeklyTarget(cfg.hours) || 44, ym, now, span };
   const data = dataSheet(X, d);
   const sheets = [[S_SUM, matrixSheet(X, d, note, data.rows)], [S_EMP, empSheet(X, d, note)], ...d.projs.map((p) => [p.sheet, p.id === OUT ? outSheet(X, d, p, ctx, S_SUM) : projSheet(X, p, ctx, S_SUM)]), [S_DATA, data]];
   sheets.forEach(([n, s]) => X.utils.book_append_sheet(wb, s.ws, n));
@@ -268,7 +269,8 @@ export async function downloadHours({ cfg, ym, onlyListed }) {
   /* như báo cáo dự án: giờ đã chấm chưa gửi (chỉ để ghi chú "chưa tính") và lịch sử đổi hạn; đọc lỗi thì bỏ qua, file vẫn ra */
   const [unsent, revs] = rows.length && !ym && !onlyListed ? await Promise.all([fetchUnsent().catch(() => []), loadDeadlineRevs().catch(() => null)]) : [[], null];
   const rates = rows.length && !onlyListed ? await loadRates() : null;   // trưởng phòng không thấy đơn giá / chi phí
-  const w = await hoursWorkbook({ cfg, rates, ym, onlyListed, rows, plan, y0, nY, unsent, revs, me });
+  const base = rates?.length ? await loadOverheadBase(cfg, { rates, rows: ym ? null : rows }) : null;   // v13.90: một tháng vẫn đọc mọi giờ để biết ngày chấm đầu tiên
+  const w = await hoursWorkbook({ cfg, rates, base, ym, onlyListed, rows, plan, y0, nY, unsent, revs, me });
   if (!w) return null;
   const url = URL.createObjectURL(new Blob([w.bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
   const a = document.createElement("a"); a.href = url; a.download = w.name;

@@ -55,13 +55,13 @@ export function levelCost({ cfg, rows, rates, empById, taskById, pm }) {
   return { show: Array.isArray(rates), empty: Array.isArray(rates) && !rates.length, list, sum, none: none || null, noRate };
 }
 /* ghi chú phần giờ chưa ra tiền — mỗi câu một dòng */
-export function costNotes(c, f) {
+export function costNotes(c, f, full = false) {
   const out = [];
   if (c.none) out.push(`Chưa có cấp: ${c.none.mem.map((p) => p.name).join(", ")} (${f(c.none.h)} h)${c.show ? " — chưa tính tiền" : ""}.`);
   if (!c.show) return out;
   if (c.empty) out.push("Chưa nhập đơn giá giờ theo cấp (Nhân sự › Tác vụ › Phòng ban & vai trò) nên chưa có chi phí.");
   else if (c.noRate.length) out.push(`Chưa có đơn giá tại ngày chấm: ${c.noRate.map((L) => `${L.level} (${f(L.miss)} h)`).join(", ")} — chưa tính tiền.`);
-  out.push("Chi phí nhân công trực tiếp; tăng ca đã nhân hệ số. Chưa gồm giờ quản lý chung, BOD, phòng ban phụ trợ và phí chung.");
+  out.push(`Chi phí nhân công trực tiếp; tăng ca đã nhân hệ số. ${full ? "Giờ ngoài dự án và phí chung: xem mục 12." : "Chưa gồm giờ quản lý chung, BOD, phòng ban phụ trợ và phí chung."}`);
   return out;
 }
 export const moneyText = (n) => (n == null ? "—" : Math.round(n).toLocaleString("vi-VN"));

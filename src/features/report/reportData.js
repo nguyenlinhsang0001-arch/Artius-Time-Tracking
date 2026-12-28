@@ -12,13 +12,15 @@ import {
   DEPTS, LEAVE_TASKS, NO_PROJECT, OT_TASKS, PHASES, isLeaveTask, isOtId, levelOn, otBandKey, otText, parentRole, projBudgets, projPhaseIsOpen,
   roleInfo, roleParentMap, roleTitle, taskText,
 } from "../../core/domain.jsx";
-import { levelCost, levelTrail } from "../../core/cost.js";
+import { costOfRow, levelCost, levelTrail } from "../../core/cost.js";
+import { byMonthOf, fullCost, isOutside } from "../../core/overhead.js";
 import { projectQuota } from "../../core/quota.js";
 import { deadlineOf, forecastToDeadline, phaseTime } from "../../core/schedule.js";
 import { firstPlanMonday, joinYears, mondaysInSlot, normalizeYear, slotIndexOf } from "../planning/planCalc.js";
 import { loadPlan } from "../planning/planStore.js";
 import { loadDeadlineRevs } from "../deadlineStore.js";
 import { loadRates } from "../levelRates.js";
+import { loadOverheadBase } from "../overheadStore.js";
 
 export const MAX_WEEKS = 12;        // cột tuần ở trang 2; các tuần trước gộp vào "Trước đó"
 export const MAX_PERSON_COLS = 12;  // trang 3: quá số người này thì cột = bộ phận
@@ -52,7 +54,8 @@ export async function fetchReportSource(project, cfg) {
     const ys = []; for (let y = y0; y <= y1; y++) ys.push(y);
     try { plan = joinYears(await Promise.all(ys.map((y) => loadPlan(y).then((r) => normalizeYear(r, y)).catch((e) => { if (y === y0) return {}; throw e; })))); } catch { plan = null; }
   }
-  return { sent, unsent, revs, rates, plan, y0, y1, std: weeklyTarget(cfg.hours) || 44 };
+  const base = rates.length ? await loadOverheadBase(cfg, { rates }) : null;   // v13.90: phí chung + tỷ lệ giờ từng tháng (mọi dự án)
+  return { sent, unsent, revs, rates, base, plan, y0, y1, std: weeklyTarget(cfg.hours) || 44 };
 }
 
 /* ─── tính ────────────────────────────────────────────────────────────────── */
@@ -252,6 +255,8 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
 
   /* mục 11: giờ và chi phí nhân công trực tiếp theo cấp bậc */
   const cost = levelCost({ cfg, rows, rates: src.rates ?? null, empById, taskById, pm });
+  /* mục 12: chi phí đầy đủ — chỉ khi được xem tiền và đã nhập phí chung */
+  const full = src.base && cost.show && !cost.empty ? fullCost(byMonthOf(rows.filter((r) => !isOutside({ project_id: project.id, ...r })), costOfRow({ cfg, rates: src.rates, empById, taskById })), src.base) : null;
 
   const unsent = (scope ? src.unsent.filter((r) => r.phase_id === scope) : src.unsent);
   const unsentH = unsent.reduce((a, r) => a + Number(r.gio), 0);
@@ -262,7 +267,7 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
     client: project.client || "", pm: project.pm ? empById.get(project.pm)?.name || "(nhân sự đã xoá)" : "",
     phases, inScope, focus, total, budget, rate, ot,
     weekLabels, weekRows, earlier, shownWeeks, allWeeks, hasPlan, planDone, actualDone, nPastWeeks: pastWeeks.length,
-    depts, teams, people, otherDepts, tasks: taskList, groups: groupOrder, otByTask, otPeople, per, burn, cost, bands: [...bands.entries()].map(([k, label]) => ({ k, label })),
+    depts, teams, people, otherDepts, tasks: taskList, groups: groupOrder, otByTask, otPeople, per, burn, cost, full, bands: [...bands.entries()].map(([k, label]) => ({ k, label })),
     unsentH, unsentPeople, revs: src.revs, firstDay: rows[0]?.ngay || "", lastDay: rows[rows.length - 1]?.ngay || "",
   };
 }

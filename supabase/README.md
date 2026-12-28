@@ -6,6 +6,7 @@ là mất khoá chấm công quá hạn.
 
 ## Database đang chạy: chỉ cần chạy file mới
 
+- v13.90: `v13_90_phi_chung.sql` — bảng phí chung công ty `artius_overhead` (chỉ Admin/BOD đọc, Admin sửa qua hàm). Không sửa bảng / hàm cũ.
 - v13.69: `v13_69_bang_gio.sql` (bảng giờ phẳng `artius_hours`) — đã chạy.
 - v13.71: `v13_71_tong_hop_bang_phang.sql` — hai hàm tổng hợp giờ chuyển sang đọc `artius_hours`. File **tự so** cách cũ
   với cách mới trên dữ liệu thật: khớp thì thay và in "ĐÃ CHUYỂN"; lệch thì báo lỗi và **không thay gì**
@@ -39,9 +40,10 @@ Supabase → SQL Editor → New query → dán toàn bộ một file → Run. Xo
 | 12 | `v13_78_lich_su_ke_hoach.sql` | **Hàm ghi kế hoạch và chốt bản** (`artius_plan_set`, `artius_plan_snapshot_add`) + bảng lịch sử `artius_plan_rev` |
 | 13 | `v13_81_vai_tro_du_an.sql` | Đếm / đổi mã / dọn dữ liệu kế hoạch theo vai trò, dự án (`artius_plan_refs`, `artius_plan_recode_role`, `artius_plan_purge_project`) |
 | 14 | `v13_82_cap_bac.sql` | **Bung bảng công + trigger thiết lập** (`artius_flatten_ts`, `artius_config_roles_trg`) có cột cấp `cap_bac`; dựng lại bảng giờ |
+| 15 | `v13_90_phi_chung.sql` | Phí chung công ty (`artius_overhead`, `artius_overhead_set`, `artius_overhead_del`) |
 
 `schema.sql` **không tự đủ**: chỉ chạy mình nó thì chưa có trigger chặn ghi và chưa có hàm tổng hợp.
-Phải chạy đủ tới file 14 (bỏ qua file 8 nếu chưa cần nhắc nộp).
+Phải chạy đủ tới file 15 (bỏ qua file 8 nếu chưa cần nhắc nộp).
 
 ## Hàm nào ở file nào
 

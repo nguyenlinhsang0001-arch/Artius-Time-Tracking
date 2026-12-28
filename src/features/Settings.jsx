@@ -13,6 +13,7 @@ import { APP_VERSION, CTRL, ConfirmDialog, DateField, Panel, btnGhost, btnPrimar
 import { dumpPlanTables, errMsg } from "./planning/planStore.js";
 import { allocLimits } from "../shared/alloc.jsx";
 import { Dashboard } from "./dashboard/Dashboard.jsx";
+import { OverheadPanel } from "./OverheadPanel.jsx";
 
 /* ============================ KIỂM TRA LƯU TRỮ ============================
    Thử đọc/ghi lần lượt từng bảng rồi in ra lỗi thô.
@@ -681,6 +682,7 @@ export function SettingsTab({ cfg, saveCfg, flash }) {
 
       <OtRatePanel cfg={cfg} saveCfg={saveCfg} flash={flash} />
 
+      <OverheadPanel cfg={cfg} flash={flash} />
       <AllocLimitPanel cfg={cfg} saveCfg={saveCfg} flash={flash} />
       <ReminderPanel cfg={cfg} saveCfg={saveCfg} flash={flash} />
 

@@ -1,6 +1,6 @@
 {
- "version": "v13.89",
- "prevVersion": "v13.88",
+ "version": "v13.90",
+ "prevVersion": "v13.89",
  "graph": {
   "nodes": {
    "hub": "ARTIUS TIME",
@@ -12,6 +12,7 @@
    "db_snap": "artius_plan_snapshot",
    "db_rev": "artius_plan_rev",
    "db_rate": "artius_level_rate",
+   "db_overhead": "artius_overhead",
    "db_deadline": "artius_deadline_rev",
    "db_push": "artius_push · push_log",
    "db_meta": "artius_meta · artius_kv",
@@ -83,6 +84,7 @@
    "db_hours|db_config|read",
    "db_hours|db_ts|read",
    "db_hours|employees|read",
+   "db_overhead|db_accounts|read",
    "db_push|employees|ref",
    "db_rate|db_accounts|read",
    "db_snap|d_cmp|calc",
@@ -131,6 +133,7 @@
    "g_rls|db_config|rule",
    "g_rls|db_deadline|rule",
    "g_rls|db_meta|rule",
+   "g_rls|db_overhead|rule",
    "g_rls|db_plan|rule",
    "g_rls|db_push|rule",
    "g_rls|db_rate|rule",
@@ -155,6 +158,7 @@
    "hub|db_config|store",
    "hub|db_deadline|store",
    "hub|db_meta|store",
+   "hub|db_overhead|store",
    "hub|db_plan|store",
    "hub|db_push|store",
    "hub|db_rate|store",
@@ -276,6 +280,7 @@
    "s_emps|employees|read",
    "s_emps|employees|write",
    "s_emps|holidays|read",
+   "s_emps|hours|read",
    "s_emps|local_draft|read",
    "s_emps|local_draft|write",
    "s_emps|otBands|read",
@@ -358,6 +363,8 @@
    "s_settings|db_config|read",
    "s_settings|db_config|write",
    "s_settings|db_hours|write",
+   "s_settings|db_overhead|read",
+   "s_settings|db_overhead|write",
    "s_settings|db_push|read",
    "s_settings|db_ts|read",
    "s_settings|employees|read",
@@ -378,6 +385,7 @@
    "s_settings|reminders|write",
    "s_settings|roles|read",
    "s_settings|support|read",
+   "s_settings|tasks|read",
    "s_settings|thresholds|read",
    "s_settings|thresholds|write",
    "s_tasks|db_rate|read",
@@ -667,6 +675,24 @@
      "update": "chỉ server",
      "delete": "chỉ server"
     }
+   },
+   "artius_overhead": {
+    "cols": [
+     "amount",
+     "changed_at",
+     "changed_by",
+     "changed_by_name",
+     "from_ym",
+     "headcount",
+     "id",
+     "note"
+    ],
+    "access": {
+     "select": "Admin · BOD",
+     "insert": "chỉ server",
+     "update": "chỉ server",
+     "delete": "chỉ server"
+    }
    }
   },
   "fns": {
@@ -899,6 +925,16 @@
     "args": "p_project text, p_phase text, p_old date, p_new date, p_reason text",
     "definer": true,
     "file": "supabase/v13_84_han_giai_doan.sql"
+   },
+   "artius_overhead_set": {
+    "args": "p_from_ym text, p_amount numeric, p_headcount int, p_note text",
+    "definer": true,
+    "file": "supabase/v13_90_phi_chung.sql"
+   },
+   "artius_overhead_del": {
+    "args": "p_id bigint",
+    "definer": true,
+    "file": "supabase/v13_90_phi_chung.sql"
    }
   },
   "cfg": [
@@ -1251,6 +1287,7 @@
    "s_emps|db_ts|write",
    "s_emps|employees|read",
    "s_emps|employees|write",
+   "s_emps|holidays|read",
    "s_emps|local_draft|read",
    "s_emps|local_draft|write",
    "s_emps|otBands|read",
@@ -1265,7 +1302,9 @@
    "s_excel|db_ts|read",
    "s_excel|depts|read",
    "s_excel|employees|read",
+   "s_excel|holidays|read",
    "s_excel|hours|read",
+   "s_excel|otBands|read",
    "s_excel|plan_grid|read",
    "s_excel|planning|read",
    "s_excel|projects|read",
