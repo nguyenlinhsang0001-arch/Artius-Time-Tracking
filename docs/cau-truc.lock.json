@@ -366,12 +366,17 @@
    "s_settings|db_overhead|read",
    "s_settings|db_overhead|write",
    "s_settings|db_push|read",
+   "s_settings|db_rate|read",
+   "s_settings|db_rate|write",
    "s_settings|db_ts|read",
    "s_settings|employees|read",
+   "s_settings|employees|write",
    "s_settings|holidays|read",
    "s_settings|holidays|write",
    "s_settings|hours|read",
    "s_settings|hours|write",
+   "s_settings|levelInfo|read",
+   "s_settings|levelInfo|write",
    "s_settings|local_draft|read",
    "s_settings|local_draft|write",
    "s_settings|otBands|read",
@@ -384,12 +389,11 @@
    "s_settings|reminders|read",
    "s_settings|reminders|write",
    "s_settings|roles|read",
+   "s_settings|roles|write",
    "s_settings|support|read",
    "s_settings|tasks|read",
    "s_settings|thresholds|read",
    "s_settings|thresholds|write",
-   "s_tasks|db_rate|read",
-   "s_tasks|db_rate|write",
    "s_tasks|db_ts|read",
    "s_tasks|depts|read",
    "s_tasks|depts|write",
@@ -397,10 +401,6 @@
    "s_tasks|employees|write",
    "s_tasks|leaveTypes|read",
    "s_tasks|leaveTypes|write",
-   "s_tasks|levelInfo|read",
-   "s_tasks|levelInfo|write",
-   "s_tasks|local_draft|read",
-   "s_tasks|local_draft|write",
    "s_tasks|planning|read",
    "s_tasks|planning|write",
    "s_tasks|roles|read",
@@ -979,13 +979,17 @@
     "sev": "md",
     "t": "cfg.support được ghi từ 2 nơi"
    },
+   "K13:employees": {
+    "sev": "md",
+    "t": "cfg.employees được ghi từ 5 nơi"
+   },
    "K13:planning": {
     "sev": "md",
     "t": "cfg.planning được ghi từ 4 nơi"
    },
-   "K13:employees": {
-    "sev": "md",
-    "t": "cfg.employees được ghi từ 4 nơi"
+   "K13:roles": {
+    "sev": "lo",
+    "t": "cfg.roles được ghi từ 2 nơi"
    },
    "K13:projects": {
     "sev": "lo",

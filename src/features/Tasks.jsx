@@ -8,7 +8,6 @@ import { DEFAULT_DEPTS, DEPTS, DEPTS_SEE_ALL, LEAVE_PALETTE, fmtH, isIdleTask, i
 import { isEventTask } from "../shared/dayDesc.jsx";   // v13.77: danh sách mô tả cho Event công ty
 import { fmt } from "../core/date.jsx";
 import { ConfirmDialog, btnPrimary, iconBtn, inputCls, selectCls } from "../core/ui.jsx";
-import { LevelBoard } from "./LevelBoard.jsx";   // v13.82
 import { REFS_SQL_HINT, errMsg, isMissingFn, planRefs, recodeRolePlan } from "./planning/planStore.js";   // v13.81
 
 /* ============================ HẠNG MỤC ============================ */
@@ -677,9 +676,6 @@ export function Tasks({ cfg, saveCfg, flash }) {
           </div>
         </div>
       </div>
-
-      {/* v13.82 — cấp bậc năng lực theo vai trò cha */}
-      <LevelBoard cfg={cfg} saveCfg={saveCfg} flash={flash} roles={roles} parentMap={parentMap} />
 
       {/* bóng của vai trò đang kéo, bám theo con trỏ */}
       {drag && dragRole && (

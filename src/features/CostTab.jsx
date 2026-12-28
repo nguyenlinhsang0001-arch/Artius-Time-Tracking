@@ -1,12 +1,13 @@
-/* ARTIUS TIME v13.90 — tab Chi phí: nhập phí chung mỗi tháng, xem phân bổ theo tháng và chi phí đầy đủ của từng dự án.
+/* ARTIUS TIME v13.90 — tab Chi phí: nhập phí chung mỗi tháng, xem phân bổ theo tháng, chi phí đầy đủ của từng dự án; cấp bậc năng lực + đơn giá giờ (LevelBoard).
    Chỉ Admin sửa, BOD xem (nút sửa nằm trong ro-hide). Luật tính: core/overhead.js. */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Save, Trash2 } from "lucide-react";
 import { fmt } from "../core/date.jsx";
-import { fmtH } from "../core/domain.jsx";
+import { fmtH, roleParentMap } from "../core/domain.jsx";
 import { moneyText as vnd } from "../core/cost.js";
 import { FULL_PARTS, fullCost, overheadBase, ymText } from "../core/overhead.js";
 import { ConfirmDialog, Panel, btnPrimary, iconBtn, inputCls } from "../core/ui.jsx";
+import { LevelBoard } from "./LevelBoard.jsx";
 import { loadRates } from "./levelRates.js";
 import { OVERHEAD_SQL_HINT, delOverhead, fetchAllSent, isMissingOverhead, loadOverheads, setOverhead } from "./overheadStore.js";
 
@@ -16,7 +17,7 @@ const TH = ({ children, l }) => <th className={`whitespace-nowrap px-2 py-2 font
 const TD = ({ children, l, b }) => <td className={`px-2 py-2 ${l ? "min-w-[150px] text-left" : "whitespace-nowrap text-right font-mono"} ${b ? "text-slate-50" : ""}`}>{children}</td>;
 const pct = (x) => `${(x * 100).toFixed(1).replace(".", ",")}%`;
 
-export function CostTab({ cfg, flash }) {
+export function CostTab({ cfg, saveCfg, flash }) {
   const [list, setList] = useState(null), [src, setSrc] = useState(null), [err, setErr] = useState("");
   const [f, setF] = useState({ amount: "", headcount: "", from: "" }), [busy, setBusy] = useState(false), [del, setDel] = useState(null), [openId, setOpenId] = useState("");
   const load = useCallback(async () => {
@@ -41,6 +42,7 @@ export function CostTab({ cfg, flash }) {
   };
   const remove = async () => { const x = del; setDel(null); try { await delOverhead(x.id); await load(); flash("Đã xoá mức phí chung."); } catch (e) { flash(`Chưa xoá được: ${e?.message || e}`, "err"); } };
 
+  const parentMap = useMemo(() => roleParentMap(cfg), [cfg]);
   const view = useMemo(() => {
     if (!src || !list?.length || !src.rates.length) return null;
     const base = overheadBase({ cfg, rows: src.rows, rates: src.rates, overheads: list }), P = new Map((cfg.projects || []).map((p) => [p.id, p]));
@@ -103,6 +105,7 @@ export function CostTab({ cfg, flash }) {
             <tr className="font-medium"><TD l b>Tổng</TD><TD b>{fmtH(view.total.h)}</TD>{FULL_PARTS.map(([k]) => <TD key={k} b>{vnd(view.total[k])}</TD>)}<TD b>{vnd(view.total.t)}</TD><TD b>{vnd(view.total.t / view.total.h)}</TD></tr>
           </tbody></table></div>
       </Panel>}
+      <LevelBoard cfg={cfg} saveCfg={saveCfg} flash={flash} roles={cfg.roles || []} parentMap={parentMap} onChanged={load} />
       <ConfirmDialog open={!!del} title="Xoá mức phí chung?" desc={del ? `Mức từ ${ymText(del.from_ym)} sẽ bị xoá. Các tháng đó dùng mức liền trước, không có thì không tính phí chung.` : ""} onConfirm={remove} onCancel={() => setDel(null)} />
     </div>
   );

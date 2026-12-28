@@ -1,4 +1,4 @@
-/* ARTIUS TIME v13.82 — Cấp bậc năng lực + chi phí nhân công (Nhân sự › Tác vụ › Phòng ban & vai trò).
+/* ARTIUS TIME v13.82 — Cấp bậc năng lực + chi phí nhân công (tab Chi phí, từ v13.90; trước đó ở Nhân sự › Tác vụ › Phòng ban & vai trò).
    Hai dạng xem (Sang chốt 03/12/2026):
      A. BẢNG (mặc định) — mỗi cấp một dòng, nhóm theo vai trò chính: mô tả / tiêu chí, đơn giá giờ đang áp dụng, hiệu lực từ,
         số người đang giữ. Thêm cấp ngay trong nhóm. Bấm một dòng → dạng B của vai trò đó.
@@ -22,15 +22,16 @@ const ddmm = (d) => (d === RATE_START ? "Từ đầu" : d ? d.split("-").reverse
 const digits = (v) => { const n = String(v).replace(/\D/g, ""); return n ? Number(n).toLocaleString("vi-VN") : ""; };   // gõ 185000 → 185.000
 const seg = (on) => `inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13px] ${on ? "bg-teal-950 text-teal-300" : "text-slate-400 hover:text-slate-200"}`;
 
-export function LevelBoard({ cfg, saveCfg, flash, roles, parentMap }) {
+export function LevelBoard({ cfg, saveCfg, flash, roles, parentMap, onChanged }) {
   const [view, setView] = useState(() => { try { return localStorage.getItem("artius.levelView") === "b" ? "b" : "a"; } catch { return "a"; } });
   const go = (v) => { setView(v); try { localStorage.setItem("artius.levelView", v); } catch { /* bỏ qua */ } };
   const [selRole, setSelRole] = useState("");
   const [rates, setRates] = useState(null);       // null = đang tải
   const [rateErr, setRateErr] = useState("");
-  const reload = useCallback(() => loadRates().then((r) => { setRates(r); setRateErr(""); })
+  const load = useCallback(() => loadRates().then((r) => { setRates(r); setRateErr(""); })
     .catch((e) => { setRates([]); setRateErr(isMissingRateTable(e) ? RATE_SQL_HINT : `Chưa tải được đơn giá — ${e?.message || e}`); }), []);
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => { load(); }, [load]);
+  const reload = async () => { await load(); onChanged?.(); };   // v13.90: báo tab Chi phí tính lại sau khi sửa đơn giá
 
   const today = fmt(new Date());
   const parents = useMemo(() => roles.filter((r) => !parentMap[r.id]), [roles, parentMap]);

@@ -4,6 +4,7 @@
    Mới ở v13.90 — CHI PHÍ ĐẦY ĐỦ CỦA DỰ ÁN = nhân công trực tiếp + giờ ngoài dự án + phí chung ("chỉ Admin thấy tab Tài khoản" dời sang v13.91).
      · Tab Chi phí (features/CostTab.jsx; giữa Nhân sự và Thiết lập, chỉ Admin / BOD): phí chung mỗi tháng + tổng nhân sự trực tiếp, áp dụng từ tháng nào; bảng phân bổ theo tháng
        và chi phí đầy đủ của mọi dự án. Chỉ Admin sửa, BOD xem; trưởng phòng và nhân viên không đọc được.
+     · "Cấp bậc năng lực & chi phí nhân công" (LevelBoard) chuyển từ Nhân sự › Tác vụ › Phòng ban & vai trò sang tab Chi phí.
      · Mục 12 của báo cáo dự án (PDF, Excel) và sheet dự án của Excel chấm công. Chưa nhập phí chung thì không có mục 12.
      · Luật tính MỘT chỗ core/overhead.js: bổ theo tỷ lệ giờ dự án từng tháng; phí chung nhân (số người chấm công ÷ tổng nhân sự trực tiếp);
        tháng mới có dữ liệu một phần chỉ tính phần đó; bỏ nghỉ không lương; dự án nội bộ gánh như dự án khách.
@@ -1675,7 +1676,7 @@ desc={me?.type === "admin" || (me?.type === "head" && tab === "sheet") ? "Giờ 
                 {tab === "proj" && <ReadOnlyView><Projects cfg={cfg} saveCfg={bodSave} flash={flash} onSupport={bodSave} supportRo readOnly /></ReadOnlyView>}
                 {tab === "emp" && <EmpArea emp={<ReadOnlyView><Employees cfg={cfg} saveCfg={bodSave} flash={flash} readOnly onSupport={bodSave} /></ReadOnlyView>}
                   task={<ReadOnlyView><Tasks cfg={cfg} saveCfg={bodSave} flash={flash} /></ReadOnlyView>} />}
-                {tab === "cost" && <ReadOnlyView><CostTab cfg={cfg} flash={flash} /></ReadOnlyView>}
+                {tab === "cost" && <ReadOnlyView><CostTab cfg={cfg} saveCfg={bodSave} flash={flash} /></ReadOnlyView>}
                 {tab === "set" && <ReadOnlyView><SettingsTab cfg={cfg} saveCfg={bodSave} flash={flash} /></ReadOnlyView>}
                 {tab === "plan" && <PlanPane cfg={cfg} saveCfg={bodPlanSave} flash={flash} />}
                 {tab === "ts" && me.empId && <EmployeeArea key={tsMonday || "now"} cfg={cfg} empId={me.empId} flash={flash} onDirtyChange={setSheetDirty} onOtReady={setOtBtn} initialMonday={tsMonday} mgrOk />}
@@ -1690,7 +1691,7 @@ desc={me?.type === "admin" || (me?.type === "head" && tab === "sheet") ? "Giờ 
                 {tab === "emp" && <EmpArea emp={<Employees cfg={cfg} saveCfg={saveCfg} flash={flash} onSupport={supportSave} />}
                   task={<Tasks cfg={cfg} saveCfg={saveCfg} flash={flash} />} />}
                 {tab === "plan" && <PlanPane cfg={cfg} saveCfg={saveCfg} flash={flash} canSaveProjects />}
-                {tab === "cost" && <CostTab cfg={cfg} flash={flash} />}
+                {tab === "cost" && <CostTab cfg={cfg} saveCfg={saveCfg} flash={flash} />}
                 {tab === "set" && <SettingsTab cfg={cfg} saveCfg={saveCfg} flash={flash} />}
               </>
             ) : (

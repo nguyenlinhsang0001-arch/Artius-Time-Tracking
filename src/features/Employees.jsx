@@ -817,7 +817,7 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
                   </div>
                 );
               })()}
-              {/* v13.82 — cấp bậc năng lực (theo danh sách cấp của vai trò cha, đặt ở Tác vụ › Phòng ban & vai trò) */}
+              {/* v13.82 — cấp bậc năng lực (theo danh sách cấp của vai trò cha, đặt ở tab Chi phí) */}
               {!limited && (() => {
                 const opts = roleLevels(cfg, f.role);
                 const hist = f.levelHistory || [];
@@ -833,7 +833,7 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
                         {[...new Set([...opts, ...(f.level && !opts.includes(f.level) ? [f.level] : [])])].map((l) => <option key={l} value={l}>{l}{opts.includes(l) ? "" : " (không thuộc vai trò này)"}</option>)}
                       </select>
                     </div>
-                    {!opts.length && <div className="mt-1 text-[11.5px] text-slate-500">Vai trò này chưa có danh sách cấp — đặt ở Tác vụ › Phòng ban &amp; vai trò.</div>}
+                    {!opts.length && <div className="mt-1 text-[11.5px] text-slate-500">Vai trò này chưa có danh sách cấp — đặt ở tab Chi phí.</div>}
                     {changed && dlg.empId && (
                       <div className="mt-1.5 flex items-center gap-2">
                         <span className="w-[118px] shrink-0 text-xs text-amber-400">{last ? "Cấp mới từ ngày" : "Có cấp từ ngày"}</span>
