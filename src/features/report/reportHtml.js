@@ -329,13 +329,13 @@ function page4(m) {
 <tr class="sum"><td colspan="2">Tổng</td>${r(f(S.n)) + r(f(S.ot)) + r(f(S.w)) + r(f(S.h)) + r("100%") + (c.show ? r("") + r(S.rates.length ? moneyText(S.nCost) : "—") + r(S.rates.length ? moneyText(S.oCost) : "—") + r(moneyText(costOrNull(S))) + r(S.rates.length ? "100%" : "—") : "")}</tr></table>
 ${costNotes(c, f, !!m.full).map((x) => `<div class="note">${E(x)}</div>`).join("")}${fullSection(m)}`;
 }
-/* mục 12 — chi phí đầy đủ: nhân công trực tiếp + giờ ngoài dự án + phí chung (số liệu: core/overhead.js) */
+/* mục 12 — chi phí đầy đủ: nhân công trực tiếp + phí chung (số liệu: core/overhead.js) */
 export const fullTitle = (m) => `Chi phí đầy đủ${m.scope ? ` · giai đoạn ${m.scope}` : m.limited ? ` · ${m.limited}` : ""}`;
 function fullSection(m) {
   if (!m.full?.list.length) return "";
   const { list, sum } = m.full, r = (v, b) => `<td class="r mono">${b ? `<b>${v}</b>` : v}</td>`, box = (l, v) => `<div class="kpi"><div class="l">${l}</div><div class="v mono">${moneyText(v)}<span style="font-size:11px;color:#64748b"> đ</span></div></div>`;
   const line = (x) => FULL_PARTS.map(([k]) => r(moneyText(x[k]))).join("") + r(moneyText(x.t), true);
-  return `<div style="margin-top:14px;break-inside:avoid"><h2><span class="k">12</span>${E(fullTitle(m))}</h2><div class="kpis">${box("Chi phí đầy đủ", sum.t)}${FULL_PARTS.map(([k, n]) => box(n, sum[k])).join("")}</div>
+  return `<div style="margin-top:14px;break-inside:avoid"><h2><span class="k">12</span>${E(fullTitle(m))}</h2><div class="kpis">${box("Chi phí đầy đủ", sum.t)}${FULL_PARTS.map(([k, n]) => box(n, sum[k])).join("")}${box("Đầy đủ / giờ", sum.t / (sum.h || 1))}</div>
 <div style="display:flex;height:12px;border-radius:3px;overflow:hidden">${FULL_PARTS.map(([k, , c]) => `<span style="width:${((sum[k] / (sum.t || 1)) * 100).toFixed(2)}%;background:${c}"></span>`).join("")}</div>
 <div style="font-size:9.5px;color:#475569;margin:4px 0 6px">${FULL_PARTS.map(([k, n, c]) => `<span style="margin-right:16px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${c};margin-right:4px"></span>${n} ${pct(sum[k], sum.t)}</span>`).join("")}</div>
 <table class="g"><thead><tr><th>Tháng</th><th class="r">Giờ dự án</th><th class="r">% giờ dự án của tháng</th>${FULL_PARTS.map(([, n]) => `<th class="r">${n}</th>`).join("")}<th class="r">Chi phí đầy đủ (đ)</th><th class="r">Đầy đủ / giờ</th></tr></thead>

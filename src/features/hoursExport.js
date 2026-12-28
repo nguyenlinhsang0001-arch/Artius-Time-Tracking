@@ -12,6 +12,7 @@ import { supabase } from "../storage.js";
 import { currentUser } from "../auth.js";
 import { costOfRow, levelTrail } from "../core/cost.js";
 import { fmt, lastOfMonth, mondayOf, parseD, weeklyTarget } from "../core/date.jsx";
+import { isUnpaid } from "../core/overhead.js";
 import { LEAVE_TASKS, NO_PROJECT, OT_TASKS, empNameTag, isIdleTask, isLeaveTask, isOtId, roleTitle, taskText, IDLE_TASK } from "../core/domain.jsx";
 import { H1, LINK, NUM, SUB, SUM, attachCharts, link, pName, patchSheet, r2 } from "./xlsxParts.js";
 import { projSheet } from "./hoursProjectSheet.js";
@@ -68,7 +69,7 @@ export function buildHours({ cfg, rows, onlyListed = false, rates = null }) {
     for (const r of src) { if (r.ngay < min) min = r.ngay; if (r.ngay > max) max = r.ngay; }
     for (let [y, m] = min.split("-").map(Number); `${y}-${String(m).padStart(2, "0")}` <= max.slice(0, 7);) { months.push(`${y}-${String(m).padStart(2, "0")}`); m += 1; if (m > 12) { m = 1; y += 1; } }
   }
-  const calc = costOfRow({ cfg, rates, empById, taskById });   // v13.89: cấp tại ngày chấm + chi phí (chỉ giờ dự án; giờ ngoài dự án chưa phân bổ)
+  const calc = costOfRow({ cfg, rates, empById, taskById });   // v13.89: cấp tại ngày chấm + chi phí (cả giờ ngoài dự án; nghỉ không lương = 0)
   const per = periodsOf(months, src.map((r) => r.ngay));
   const projs = new Map(), emps = new Map();
   const node = (x) => ({ ...x, h: 0, ot: 0, cost: 0, m: {}, p: per.labels.map(() => 0) });   // m: theo tháng · p: theo kỳ
@@ -78,17 +79,17 @@ export function buildHours({ cfg, rows, onlyListed = false, rates = null }) {
     const h = Number(r.gio), ym = r.ngay.slice(0, 7), k = per.of(r.ngay), ot = isOtId(r.task_id);
     const pid = !r.project_id || r.project_id === NO_PROJECT || isLeaveTask(r.task_id) || isIdleTask(r.task_id) ? OUT : r.project_id;
     const e = empById.get(r.emp_id);
-    if (!projs.has(pid)) { const p = projById.get(pid); projs.set(pid, { ...node({ id: pid, code: p?.code || "", name: pid === OUT ? S_OUT : p?.name || "(dự án đã xoá)" }), people: new Map(), proj: p, w: {}, tk: new Map(), rows: [] }); }   // w: tuần → giờ · tk: tác vụ (không gồm tăng ca) · rows: dòng gốc cho báo cáo dự án
+    if (!projs.has(pid)) { const p = projById.get(pid); projs.set(pid, { ...node({ id: pid, code: p?.code || "", name: pid === OUT ? S_OUT : p?.name || "(dự án đã xoá)" }), people: new Map(), proj: p, w: {}, wc: {}, otCost: 0, miss: 0, tk: new Map(), rows: [] }); }   // w: tuần → giờ · tk: tác vụ (không gồm tăng ca) · rows: dòng gốc cho báo cáo dự án
     if (!emps.has(r.emp_id)) emps.set(r.emp_id, { ...node({ id: r.emp_id, code: e?.code || "", name: empNameTag(e), role: roleTitle(e?.role), dept: e?.dept || "", i: e ? e.i : 1e6 }), projs: new Map(), lv: [] });
     const P = projs.get(pid), E = emps.get(r.emp_id);
     if (!P.people.has(r.emp_id)) P.people.set(r.emp_id, { ...node({ id: r.emp_id }), lv: new Map() });
     if (!E.projs.has(pid)) E.projs.set(pid, node({ id: pid }));
-    const c = calc(r), cost = pid === OUT ? 0 : c.cost || 0, pe = P.people.get(r.emp_id);
+    const c = calc(r), amt = isUnpaid(r) ? 0 : c.cost, cost = amt || 0, pe = P.people.get(r.emp_id);
     E.lv.push([r.ngay, c.level]);
-    { const q = `${c.level}|${k}`, v = pe.lv.get(q) || { level: c.level, k, h: 0, ot: 0, cost: null }; v.h += h; if (ot) v.ot += h; if (pid !== OUT && c.cost != null) v.cost = (v.cost || 0) + c.cost; pe.lv.set(q, v); }
+    { const q = `${c.level}|${k}`, v = pe.lv.get(q) || { level: c.level, k, h: 0, ot: 0, cost: null }; v.h += h; if (ot) v.ot += h; if (amt != null) v.cost = (v.cost || 0) + amt; pe.lv.set(q, v); }
     for (const n of [total, P, E, P.people.get(r.emp_id), E.projs.get(pid)]) put(n, ym, k, h, ot, cost);
-    P.rows.push(r); add(P.w, fmt(mondayOf(parseD(r.ngay))), h);
-    if (!ot) { const t = P.tk.get(r.task_id) || { name: taskName(r.task_id), h: 0 }; t.h += h; P.tk.set(r.task_id, t); }
+    P.rows.push(r); { const wk = fmt(mondayOf(parseD(r.ngay))); add(P.w, wk, h); add(P.wc, wk, cost); } if (amt == null) P.miss += h; if (ot) P.otCost += cost;
+    if (!ot) { const t = P.tk.get(r.task_id) || { name: taskName(r.task_id), h: 0, cost: 0 }; t.h += h; t.cost += cost; P.tk.set(r.task_id, t); }
   }
   const byH = (a, b) => b.h - a.h;
   const list = [...projs.values()].filter((p) => p.id !== OUT).sort((a, b) => byH(a, b) || a.name.localeCompare(b.name, "vi"));
@@ -120,7 +121,7 @@ export function buildHours({ cfg, rows, onlyListed = false, rates = null }) {
 /* ─── dựng sheet ──────────────────────────────────────────────────────────── */
 const mLabel = (ym) => `${ym.slice(5, 7)}/${ym.slice(0, 4)}`;
 /* các cột số: tháng… · Tổng (bỏ khi chỉ có 1 tháng) · Trong đó tăng ca */
-const numHead = (d) => [...d.months.map(mLabel), ...(d.months.length > 1 ? ["Tổng"] : []), "Tăng ca", ...(d.showCost ? ["Chi phí dự án (đ)"] : [])];
+const numHead = (d) => [...d.months.map(mLabel), ...(d.months.length > 1 ? ["Tổng"] : []), "Tăng ca", ...(d.showCost ? ["Chi phí (đ)"] : [])];
 function numCells(g, r, c, d, n, s) {
   const cells = [...d.months.map((k) => [n.m[k]]), ...(d.months.length > 1 ? [[n.h, 1]] : []), [n.ot]];
   cells.forEach(([v, bold], i) => g.put(r, c + i, v ? r2(v) : "", st({ ...s, h: "right", ...(bold ? { b: true } : {}) }), v ? NUM : undefined));

@@ -47,10 +47,10 @@ export function CostTab({ cfg, saveCfg, flash }) {
     if (!src || !list?.length || !src.rates.length) return null;
     const base = overheadBase({ cfg, rows: src.rows, rates: src.rates, overheads: list }), P = new Map((cfg.projects || []).map((p) => [p.id, p]));
     const projs = Object.entries(base.projs).map(([id, m]) => ({ id, name: P.get(id) ? [P.get(id).code, P.get(id).name].filter(Boolean).join(" · ") : "(dự án đã xoá)", ...fullCost(m, base) })).sort((a, b) => b.sum.t - a.sum.t);
-    const total = projs.reduce((a, p) => { for (const k in a) a[k] += p.sum[k]; return a; }, { h: 0, d: 0, o: 0, v: 0, t: 0 });
+    const total = projs.reduce((a, p) => { for (const k in a) a[k] += p.sum[k]; return a; }, { h: 0, d: 0, v: 0, t: 0 });
     return { base, projs, total, miss: base.list.reduce((a, m) => a + m.miss, 0) };
   }, [cfg, src, list]);
-  const sums = view ? view.base.list.reduce((a, m) => ({ H: a.H + m.H, fee: a.fee + m.fee, off: a.off + m.off }), { H: 0, fee: 0, off: 0 }) : null;
+  const sums = view ? view.base.list.reduce((a, m) => ({ H: a.H + m.H, fee: a.fee + m.fee, off: a.off + m.off, offH: a.offH + m.offH }), { H: 0, fee: 0, off: 0, offH: 0 }) : null;
 
   return (
     <div className="space-y-3 md:space-y-4">
@@ -84,11 +84,12 @@ export function CostTab({ cfg, saveCfg, flash }) {
       {view && <Panel title="Phân bổ theo tháng">
         {view.miss > 0 && <div className="mb-2 text-xs text-amber-300">{fmtH(view.miss)} h chưa có cấp hoặc đơn giá nên chưa tính tiền.</div>}
         <div className="overflow-x-auto"><table className="w-full text-[13px] text-slate-300">
-          <thead><tr className="border-b border-slate-700 text-[11px] text-slate-500"><TH l>Tháng</TH><TH>Tính cho</TH><TH>Người chấm công</TH><TH>Giờ dự án</TH><TH>Phí chung (đ)</TH><TH>Giờ ngoài dự án (đ)</TH><TH>Bổ mỗi giờ dự án (đ)</TH></tr></thead>
+          <thead><tr className="border-b border-slate-700 text-[11px] text-slate-500"><TH l>Tháng</TH><TH>Tính cho</TH><TH>Người chấm công</TH><TH>Giờ dự án</TH><TH>Phí chung (đ)</TH><TH>Phí chung / giờ dự án (đ)</TH><TH>Giờ ngoài dự án</TH><TH>Chi phí ngoài dự án (đ)</TH></tr></thead>
           <tbody>{view.base.list.map((m) => (
-            <tr key={m.ym} className="border-b border-slate-800"><TD l>{ymText(m.ym)}</TD><TD>{m.part > 0.9995 ? "cả tháng" : m.from ? `${m.from.slice(8)} – ${m.to.slice(8)}/${m.to.slice(5, 7)}` : "chưa tính"}</TD><TD>{m.people}{m.conf ? ` / ${m.conf.headcount}` : ""}</TD><TD>{fmtH(m.H)}</TD><TD>{vnd(m.fee)}</TD><TD>{vnd(m.off)}</TD><TD>{m.H ? vnd((m.fee + m.off) / m.H) : "—"}</TD></tr>))}
-            <tr className="font-medium"><TD l b>Tổng</TD><TD /><TD /><TD b>{fmtH(sums.H)}</TD><TD b>{vnd(sums.fee)}</TD><TD b>{vnd(sums.off)}</TD><TD b>{sums.H ? vnd((sums.fee + sums.off) / sums.H) : "—"}</TD></tr>
+            <tr key={m.ym} className="border-b border-slate-800"><TD l>{ymText(m.ym)}</TD><TD>{m.part > 0.9995 ? "cả tháng" : m.from ? `${m.from.slice(8)} – ${m.to.slice(8)}/${m.to.slice(5, 7)}` : "chưa tính"}</TD><TD>{m.people}{m.conf ? ` / ${m.conf.headcount}` : ""}</TD><TD>{fmtH(m.H)}</TD><TD>{vnd(m.fee)}</TD><TD>{m.H ? vnd(m.fee / m.H) : "—"}</TD><TD>{fmtH(m.offH)}</TD><TD>{vnd(m.off)}</TD></tr>))}
+            <tr className="font-medium"><TD l b>Tổng</TD><TD /><TD /><TD b>{fmtH(sums.H)}</TD><TD b>{vnd(sums.fee)}</TD><TD b>{sums.H ? vnd(sums.fee / sums.H) : "—"}</TD><TD b>{fmtH(sums.offH)}</TD><TD b>{vnd(sums.off)}</TD></tr>
           </tbody></table></div>
+        <div className="mt-2 text-xs text-slate-500">Chi phí ngoài dự án không bổ vào dự án. Không gồm nghỉ không lương.</div>
       </Panel>}
 
       {view && <Panel title={`Chi phí đầy đủ theo dự án (${view.projs.length})`}>

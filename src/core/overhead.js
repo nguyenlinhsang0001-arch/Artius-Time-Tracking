@@ -1,8 +1,9 @@
 /* ARTIUS TIME v13.90 — CHI PHÍ ĐẦY ĐỦ CỦA DỰ ÁN. MỘT CHỖ TÍNH — tab Chi phí, báo cáo dự án (PDF, Excel) và Excel chấm công cùng gọi.
    Luật (Sang chốt 28/12/2026) — tính RIÊNG TỪNG THÁNG, rồi cộng lại:
-     chi phí đầy đủ = nhân công trực tiếp (core/cost.js) + giờ ngoài dự án + phí chung công ty
+     chi phí đầy đủ = nhân công trực tiếp (core/cost.js) + phí chung công ty
      · Tỷ lệ của dự án = giờ của dự án ÷ tổng giờ dự án của mọi người trong tháng (dự án nội bộ cũng gánh như dự án khách).
-     · Giờ ngoài dự án = tiền của giờ phép, trống việc, việc chung, quản lý chung… (bỏ nghỉ không lương: công ty không trả).
+     · Giờ ngoài dự án (phép, trống việc, đào tạo, việc chung, quản lý chung…) KHÔNG bổ vào dự án: là chi phí của công ty, chỉ hiện ở tab Chi phí
+       và sheet "Ngoài dự án" của Excel chấm công. Nghỉ không lương không tính tiền: công ty không trả.
      · Phí chung của nhóm đang chấm công = phí chung cả công ty × số người có chấm công trong tháng ÷ tổng nhân sự trực tiếp của công ty.
      · Tháng mới có dữ liệu một phần (tháng đầu dùng app, tháng đang chạy): chỉ tính phần tháng đã có dữ liệu, theo giờ chuẩn của các ngày,
        từ thứ Hai của tuần chấm đầu tiên tới hết tuần đã qua gần nhất. */
@@ -10,6 +11,7 @@ import { addDays, fmt, lastOfMonth, mondayOf, parseD } from "./date.jsx";
 import { costOfRow } from "./cost.js";
 import { LEAVE_TASKS, NO_PROJECT, OT_TASKS, isIdleTask, isLeaveTask, leaveTypeOfTask } from "./domain.jsx";
 
+export const isUnpaid = (r) => leaveTypeOfTask(r.task_id) === "unpaid";
 export const isOutside = (r) => !r.project_id || r.project_id === NO_PROJECT || isLeaveTask(r.task_id) || isIdleTask(r.task_id);
 export const overheadOf = (list, ym) => { let x = null; for (const o of [...(list || [])].sort((a, b) => a.from_ym.localeCompare(b.from_ym))) if (o.from_ym <= ym) x = o; return x; };
 
@@ -30,7 +32,7 @@ export function overheadBase({ cfg, rows, rates, overheads, firstDay, now = new 
   for (const r of rows) {
     const ym = r.ngay.slice(0, 7), c = calc(r), M = months[ym] || (months[ym] = { ym, H: 0, off: 0, offH: 0, miss: 0, ppl: new Set() });
     M.ppl.add(r.emp_id);
-    if (isOutside(r)) { if (leaveTypeOfTask(r.task_id) === "unpaid") continue; M.offH += c.h; M.off += c.cost || 0; }
+    if (isOutside(r)) { if (isUnpaid(r)) continue; M.offH += c.h; M.off += c.cost || 0; }
     else { M.H += c.h; const P = projs[r.project_id] || (projs[r.project_id] = {}), x = P[ym] || (P[ym] = { h: 0, d: 0 }); x.h += c.h; x.d += c.cost || 0; }
     if (c.cost == null) M.miss += c.h;
   }
@@ -46,18 +48,18 @@ export function overheadBase({ cfg, rows, rates, overheads, firstDay, now = new 
 export function fullCost(byMonth, base) {
   const list = Object.keys(byMonth).sort().map((ym) => {
     const x = byMonth[ym], M = base.months[ym], s = M && M.H ? x.h / M.H : 0;
-    const o = M ? M.off * s : 0, v = M ? M.fee * s : 0;
-    return { ym, h: x.h, share: s, d: x.d, o, v, t: x.d + o + v, part: M ? M.part : 1, from: M?.from || "", to: M?.to || "" };
+    const v = M ? M.fee * s : 0;
+    return { ym, h: x.h, share: s, d: x.d, v, t: x.d + v, part: M ? M.part : 1, from: M?.from || "", to: M?.to || "" };
   });
-  const sum = list.reduce((a, x) => { for (const k of ["h", "d", "o", "v", "t"]) a[k] += x[k]; return a; }, { h: 0, d: 0, o: 0, v: 0, t: 0 });
+  const sum = list.reduce((a, x) => { for (const k of ["h", "d", "v", "t"]) a[k] += x[k]; return a; }, { h: 0, d: 0, v: 0, t: 0 });
   return { list, sum };
 }
 export const byMonthOf = (rows, calc) => { const o = {}; for (const r of rows) { const c = calc(r), k = r.ngay.slice(0, 7), x = o[k] || (o[k] = { h: 0, d: 0 }); x.h += c.h; x.d += c.cost || 0; } return o; };
-export const FULL_PARTS = [["d", "Nhân công trực tiếp", "#1b2a49"], ["o", "Giờ ngoài dự án", "#6b7f99"], ["v", "Phí chung công ty", "#b9863f"]];
+export const FULL_PARTS = [["d", "Nhân công trực tiếp", "#1b2a49"], ["v", "Phí chung công ty", "#b9863f"]];
 const dm = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : "");
 export const ymText = (ym) => `${ym.slice(5, 7)}/${ym.slice(0, 4)}`;
 export function fullNotes(f) {
   const cut = f.list.filter((x) => x.part < 0.9995);
-  return ["Bổ theo tỷ lệ giờ dự án trong từng tháng. Giờ ngoài dự án không gồm nghỉ không lương.",
+  return ["Phí chung bổ theo tỷ lệ giờ dự án trong từng tháng. Giờ ngoài dự án (phép, trống việc, đào tạo, việc chung…) không tính vào dự án.",
     ...(cut.length ? [`Phí chung chỉ tính phần tháng đã có dữ liệu: ${cut.map((x) => (x.from ? `${dm(x.from)} – ${dm(x.to)}` : `${ymText(x.ym)} chưa tính`)).join(", ")}.`] : [])];
 }

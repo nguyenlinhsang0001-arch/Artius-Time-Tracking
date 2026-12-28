@@ -1,13 +1,14 @@
 
 /* ============================================================
    ARTIUS — Quản lý giờ công theo dự án · v13.90
-   Mới ở v13.90 — CHI PHÍ ĐẦY ĐỦ CỦA DỰ ÁN = nhân công trực tiếp + giờ ngoài dự án + phí chung ("chỉ Admin thấy tab Tài khoản" dời sang v13.91).
+   Mới ở v13.90 — CHI PHÍ ĐẦY ĐỦ CỦA DỰ ÁN = nhân công trực tiếp + phí chung ("chỉ Admin thấy tab Tài khoản" dời sang v13.91).
      · Tab Chi phí (features/CostTab.jsx; giữa Nhân sự và Thiết lập, chỉ Admin / BOD): phí chung mỗi tháng + tổng nhân sự trực tiếp, áp dụng từ tháng nào; bảng phân bổ theo tháng
        và chi phí đầy đủ của mọi dự án. Chỉ Admin sửa, BOD xem; trưởng phòng và nhân viên không đọc được.
      · "Cấp bậc năng lực & chi phí nhân công" (LevelBoard) chuyển từ Nhân sự › Tác vụ › Phòng ban & vai trò sang tab Chi phí.
      · Mục 12 của báo cáo dự án (PDF, Excel) và sheet dự án của Excel chấm công. Chưa nhập phí chung thì không có mục 12.
      · Luật tính MỘT chỗ core/overhead.js: bổ theo tỷ lệ giờ dự án từng tháng; phí chung nhân (số người chấm công ÷ tổng nhân sự trực tiếp);
-       tháng mới có dữ liệu một phần chỉ tính phần đó; bỏ nghỉ không lương; dự án nội bộ gánh như dự án khách.
+       tháng mới có dữ liệu một phần chỉ tính phần đó; dự án nội bộ gánh như dự án khách.
+     · Giờ ngoài dự án KHÔNG bổ vào dự án: chi phí hiện ở tab Chi phí và sheet "Ngoài dự án" của Excel chấm công (nghỉ không lương = 0).
      · Database: bảng artius_overhead + 2 hàm (supabase/v13_90_phi_chung.sql). Chưa chạy thì app vẫn chạy bình thường, chỉ chưa có phí chung.
    Mới ở v13.89 — CẤP BẬC & CHI PHÍ NHÂN CÔNG TRỰC TIẾP TRONG BÁO CÁO.
      · PDF, Excel dự án, sheet dự án của Excel chấm công: cấp bậc cạnh tên (mục 8, 10) + mục 11 mới (trang 4): cấp › nhân sự, giờ thường,

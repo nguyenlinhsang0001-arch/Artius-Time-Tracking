@@ -61,7 +61,7 @@ export function costNotes(c, f, full = false) {
   if (!c.show) return out;
   if (c.empty) out.push("Chưa nhập đơn giá giờ theo cấp (tab Chi phí) nên chưa có chi phí.");
   else if (c.noRate.length) out.push(`Chưa có đơn giá tại ngày chấm: ${c.noRate.map((L) => `${L.level} (${f(L.miss)} h)`).join(", ")} — chưa tính tiền.`);
-  out.push(`Chi phí nhân công trực tiếp; tăng ca đã nhân hệ số. ${full ? "Giờ ngoài dự án và phí chung: xem mục 12." : "Chưa gồm giờ quản lý chung, BOD, phòng ban phụ trợ và phí chung."}`);
+  out.push(`Chi phí nhân công trực tiếp; tăng ca đã nhân hệ số. ${full ? "Phí chung: xem mục 12." : "Chưa gồm giờ quản lý chung, BOD, phòng ban phụ trợ và phí chung."}`);
   return out;
 }
 export const moneyText = (n) => (n == null ? "—" : Math.round(n).toLocaleString("vi-VN"));
