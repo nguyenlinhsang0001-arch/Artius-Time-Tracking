@@ -1,4 +1,4 @@
-/* ARTIUS TIME v13.90 — Thiết lập › Phí chung: nhập phí chung mỗi tháng, xem phân bổ theo tháng và chi phí đầy đủ của từng dự án.
+/* ARTIUS TIME v13.90 — tab Chi phí: nhập phí chung mỗi tháng, xem phân bổ theo tháng và chi phí đầy đủ của từng dự án.
    Chỉ Admin sửa, BOD xem (nút sửa nằm trong ro-hide). Luật tính: core/overhead.js. */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Loader2, Save, Trash2 } from "lucide-react";
@@ -16,7 +16,7 @@ const TH = ({ children, l }) => <th className={`whitespace-nowrap px-2 py-2 font
 const TD = ({ children, l, b }) => <td className={`px-2 py-2 ${l ? "min-w-[150px] text-left" : "whitespace-nowrap text-right font-mono"} ${b ? "text-slate-50" : ""}`}>{children}</td>;
 const pct = (x) => `${(x * 100).toFixed(1).replace(".", ",")}%`;
 
-export function OverheadPanel({ cfg, flash }) {
+export function CostTab({ cfg, flash }) {
   const [list, setList] = useState(null), [src, setSrc] = useState(null), [err, setErr] = useState("");
   const [f, setF] = useState({ amount: "", headcount: "", from: "" }), [busy, setBusy] = useState(false), [del, setDel] = useState(null), [openId, setOpenId] = useState("");
   const load = useCallback(async () => {
@@ -51,7 +51,7 @@ export function OverheadPanel({ cfg, flash }) {
   const sums = view ? view.base.list.reduce((a, m) => ({ H: a.H + m.H, fee: a.fee + m.fee, off: a.off + m.off }), { H: 0, fee: 0, off: 0 }) : null;
 
   return (
-    <>
+    <div className="space-y-3 md:space-y-4">
       <Panel title="Phí chung công ty" sub="Chỉ Admin sửa, BOD xem">
         {err && <div className="mb-3 rounded-md border border-amber-900 bg-amber-950/40 px-3 py-2 text-sm text-amber-300">{err}</div>}
         <div className="ro-hide">
@@ -104,6 +104,6 @@ export function OverheadPanel({ cfg, flash }) {
           </tbody></table></div>
       </Panel>}
       <ConfirmDialog open={!!del} title="Xoá mức phí chung?" desc={del ? `Mức từ ${ymText(del.from_ym)} sẽ bị xoá. Các tháng đó dùng mức liền trước, không có thì không tính phí chung.` : ""} onConfirm={remove} onCancel={() => setDel(null)} />
-    </>
+    </div>
   );
 }

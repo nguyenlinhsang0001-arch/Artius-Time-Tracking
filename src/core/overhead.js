@@ -1,4 +1,4 @@
-/* ARTIUS TIME v13.90 — CHI PHÍ ĐẦY ĐỦ CỦA DỰ ÁN. MỘT CHỖ TÍNH — Thiết lập › Phí chung, báo cáo dự án (PDF, Excel) và Excel chấm công cùng gọi.
+/* ARTIUS TIME v13.90 — CHI PHÍ ĐẦY ĐỦ CỦA DỰ ÁN. MỘT CHỖ TÍNH — tab Chi phí, báo cáo dự án (PDF, Excel) và Excel chấm công cùng gọi.
    Luật (Sang chốt 28/12/2026) — tính RIÊNG TỪNG THÁNG, rồi cộng lại:
      chi phí đầy đủ = nhân công trực tiếp (core/cost.js) + giờ ngoài dự án + phí chung công ty
      · Tỷ lệ của dự án = giờ của dự án ÷ tổng giờ dự án của mọi người trong tháng (dự án nội bộ cũng gánh như dự án khách).

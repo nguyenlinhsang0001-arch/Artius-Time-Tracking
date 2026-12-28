@@ -2,7 +2,7 @@
 /* ============================================================
    ARTIUS — Quản lý giờ công theo dự án · v13.90
    Mới ở v13.90 — CHI PHÍ ĐẦY ĐỦ CỦA DỰ ÁN = nhân công trực tiếp + giờ ngoài dự án + phí chung ("chỉ Admin thấy tab Tài khoản" dời sang v13.91).
-     · Thiết lập › Phí chung (features/OverheadPanel.jsx): phí chung mỗi tháng + tổng nhân sự trực tiếp, áp dụng từ tháng nào; bảng phân bổ theo tháng
+     · Tab Chi phí (features/CostTab.jsx; giữa Nhân sự và Thiết lập, chỉ Admin / BOD): phí chung mỗi tháng + tổng nhân sự trực tiếp, áp dụng từ tháng nào; bảng phân bổ theo tháng
        và chi phí đầy đủ của mọi dự án. Chỉ Admin sửa, BOD xem; trưởng phòng và nhân viên không đọc được.
      · Mục 12 của báo cáo dự án (PDF, Excel) và sheet dự án của Excel chấm công. Chưa nhập phí chung thì không có mục 12.
      · Luật tính MỘT chỗ core/overhead.js: bổ theo tỷ lệ giờ dự án từng tháng; phí chung nhân (số người chấm công ÷ tổng nhân sự trực tiếp);
@@ -1142,7 +1142,7 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   Clock, Users, FolderKanban, LayoutDashboard, AlertTriangle, LogOut, Settings, CheckCircle2, Loader2, ListChecks, RotateCcw, ClipboardList, User, Eye, CalendarDays,
-  Download,
+  Download, Wallet,
 } from "lucide-react";
 import { LIGHT_CSS } from "./lightTheme.js";
 import { supabase } from "./storage.js";
@@ -1158,6 +1158,7 @@ import { EmployeeDashboard, EmployeeSettings } from "./features/EmployeeHome.jsx
 import { Employees } from "./features/Employees.jsx";
 import { Projects } from "./features/Projects.jsx";
 import { SettingsTab } from "./features/Settings.jsx";
+import { CostTab } from "./features/CostTab.jsx";   // v13.90
 import { SignIn } from "./features/SignIn.jsx";
 import { Tasks } from "./features/Tasks.jsx";
 import { EmployeeArea } from "./features/Timesheet.jsx";
@@ -1471,11 +1472,11 @@ export function AppMain() {
   const railItems = me?.type === "admin"
     ? [["dash", "Dashboard", LayoutDashboard], ...(planOn ? [["plan", "Kế hoạch", CalendarDays]] : []),   // v12.21: Kế hoạch lên trên Bảng công
        ["sheet", "Bảng công", ClipboardList], ["proj", "Dự án", FolderKanban],
-       ["emp", "Nhân sự", Users], ["set", "Thiết lập", Settings]]   // v12.21: Tác vụ gộp vào Nhân sự (tab con)
+       ["emp", "Nhân sự", Users], ["cost", "Chi phí", Wallet], ["set", "Thiết lập", Settings]]   // v12.21: Tác vụ gộp vào Nhân sự (tab con)
     : me?.type === "bod"
       ? [["dash", "Dashboard", LayoutDashboard], ...(planOn ? [["plan", "Kế hoạch", CalendarDays]] : []),
          ["sheet", "Bảng công", ClipboardList], ["proj", "Dự án", FolderKanban],
-         ["emp", "Nhân sự", Users], ["set", "Thiết lập", Settings],
+         ["emp", "Nhân sự", Users], ["cost", "Chi phí", Wallet], ["set", "Thiết lập", Settings],
          ...(me.empId ? [["ts", "Chấm công", Clock], ["eset", "Cài đặt", Settings]] : [])]
     : me?.type === "head"
       ? [["ts", "Chấm công", Clock], ["edash", "Dashboard", LayoutDashboard], ...(planOn ? [["plan", "Kế hoạch", CalendarDays]] : []),   // v13.80: Kế hoạch chỉ xem + Lịch sử
@@ -1490,7 +1491,7 @@ export function AppMain() {
   // v7.6: Admin · BOD · Trưởng phòng — full màn hình + menu dọc bám khung; nhân viên giữ tab ngang trên header; mọi tài khoản full màn hình
   const isMgr = !!me && ["admin", "bod", "head"].includes(me.type);
 
-  const pageTitle = { dash: "Dashboard giờ công", sheet: "Bảng công nhân sự", proj: "Dự án", emp: "Nhân sự", task: "Tác vụ công việc theo vai trò", set: "Thiết lập", ts: "", edash: "Dashboard cá nhân", eset: "Cài đặt cá nhân" }[tab];
+  const pageTitle = { dash: "Dashboard giờ công", sheet: "Bảng công nhân sự", proj: "Dự án", emp: "Nhân sự", cost: "Chi phí", task: "Tác vụ công việc theo vai trò", set: "Thiết lập", ts: "", edash: "Dashboard cá nhân", eset: "Cài đặt cá nhân" }[tab];
 
   return (
     <div className="flex min-h-screen w-full bg-slate-950 text-slate-100">
@@ -1603,7 +1604,7 @@ export function AppMain() {
                 </button>
               )}
               <span className={hasAcct ? "hidden md:contents" : "contents"}><ThemeToggle /></span>
-              {me?.type === "bod" && ["dash", "sheet", "proj", "emp", "set"].includes(tab) && (
+              {me?.type === "bod" && ["dash", "sheet", "proj", "emp", "cost", "set"].includes(tab) && (
                 <span className="ml-3 inline-flex shrink-0 items-center gap-1.5 rounded-md border border-violet-900 bg-violet-950/60 px-2 py-1 text-[11px] text-violet-200" title="Tài khoản BOD xem được mục này nhưng không chỉnh sửa được">
                   <Eye size={12} /> Chế độ chỉ xem
                 </span>
@@ -1674,6 +1675,7 @@ desc={me?.type === "admin" || (me?.type === "head" && tab === "sheet") ? "Giờ 
                 {tab === "proj" && <ReadOnlyView><Projects cfg={cfg} saveCfg={bodSave} flash={flash} onSupport={bodSave} supportRo readOnly /></ReadOnlyView>}
                 {tab === "emp" && <EmpArea emp={<ReadOnlyView><Employees cfg={cfg} saveCfg={bodSave} flash={flash} readOnly onSupport={bodSave} /></ReadOnlyView>}
                   task={<ReadOnlyView><Tasks cfg={cfg} saveCfg={bodSave} flash={flash} /></ReadOnlyView>} />}
+                {tab === "cost" && <ReadOnlyView><CostTab cfg={cfg} flash={flash} /></ReadOnlyView>}
                 {tab === "set" && <ReadOnlyView><SettingsTab cfg={cfg} saveCfg={bodSave} flash={flash} /></ReadOnlyView>}
                 {tab === "plan" && <PlanPane cfg={cfg} saveCfg={bodPlanSave} flash={flash} />}
                 {tab === "ts" && me.empId && <EmployeeArea key={tsMonday || "now"} cfg={cfg} empId={me.empId} flash={flash} onDirtyChange={setSheetDirty} onOtReady={setOtBtn} initialMonday={tsMonday} mgrOk />}
@@ -1688,6 +1690,7 @@ desc={me?.type === "admin" || (me?.type === "head" && tab === "sheet") ? "Giờ 
                 {tab === "emp" && <EmpArea emp={<Employees cfg={cfg} saveCfg={saveCfg} flash={flash} onSupport={supportSave} />}
                   task={<Tasks cfg={cfg} saveCfg={saveCfg} flash={flash} />} />}
                 {tab === "plan" && <PlanPane cfg={cfg} saveCfg={saveCfg} flash={flash} canSaveProjects />}
+                {tab === "cost" && <CostTab cfg={cfg} flash={flash} />}
                 {tab === "set" && <SettingsTab cfg={cfg} saveCfg={saveCfg} flash={flash} />}
               </>
             ) : (

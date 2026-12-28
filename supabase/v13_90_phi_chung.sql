@@ -70,4 +70,4 @@ grant execute on function public.artius_overhead_set(text, numeric, int, text) t
 grant execute on function public.artius_overhead_del(bigint)                   to authenticated, service_role;
 
 notify pgrst, 'reload schema';
-select 'ĐÃ XONG v13.90 — vào Thiết lập › Phí chung để nhập' as ket_qua;
+select 'ĐÃ XONG v13.90 — vào tab Chi phí để nhập' as ket_qua;

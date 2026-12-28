@@ -979,13 +979,13 @@
     "sev": "md",
     "t": "cfg.support được ghi từ 2 nơi"
    },
-   "K13:employees": {
-    "sev": "md",
-    "t": "cfg.employees được ghi từ 4 nơi"
-   },
    "K13:planning": {
     "sev": "md",
     "t": "cfg.planning được ghi từ 4 nơi"
+   },
+   "K13:employees": {
+    "sev": "md",
+    "t": "cfg.employees được ghi từ 4 nơi"
    },
    "K13:projects": {
     "sev": "lo",
