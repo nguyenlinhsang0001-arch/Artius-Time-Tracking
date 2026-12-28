@@ -1,5 +1,5 @@
 /* ARTIUS TIME v13.90 — đọc / ghi phí chung (bảng artius_overhead, supabase/v13_90_phi_chung.sql: chỉ Admin / BOD đọc, Admin ghi qua hàm)
-   và đọc mọi giờ đã gửi để tính tỷ lệ từng tháng. Luật tính: core/overhead.js. */
+   (cột headcount của bảng không dùng từ v13.91, luôn ghi 1) và đọc mọi giờ đã gửi để tính tỷ lệ từng tháng. Luật tính: core/overhead.js. */
 import { supabase } from "../storage.js";
 import { overheadBase } from "../core/overhead.js";
 import { loadRates } from "./levelRates.js";
@@ -9,12 +9,12 @@ const text = (e) => `${e?.code || ""} ${e?.message || e}`;
 export const isMissingOverhead = (e) => /42P01|42883|PGRST202|PGRST205|does not exist|schema cache/i.test(text(e)) && !/permission/i.test(text(e));
 
 export const loadOverheads = async () => {
-  const { data, error } = await supabase.from("artius_overhead").select("id,from_ym,amount,headcount,note,changed_by_name,changed_at").order("from_ym");
+  const { data, error } = await supabase.from("artius_overhead").select("id,from_ym,amount,note,changed_by_name,changed_at").order("from_ym");
   if (error) throw error;
   return data || [];
 };
-export const setOverhead = async (ym, amount, headcount, note) => {
-  const { error } = await supabase.rpc("artius_overhead_set", { p_from_ym: ym, p_amount: amount, p_headcount: headcount, p_note: note || "" });
+export const setOverhead = async (ym, amount) => {
+  const { error } = await supabase.rpc("artius_overhead_set", { p_from_ym: ym, p_amount: amount, p_headcount: 1, p_note: "" });
   if (error) throw error;
 };
 export const delOverhead = async (id) => { const { error } = await supabase.rpc("artius_overhead_del", { p_id: id }); if (error) throw error; };

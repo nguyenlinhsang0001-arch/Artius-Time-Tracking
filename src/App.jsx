@@ -1,7 +1,11 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.90
-   Mới ở v13.90 — CHI PHÍ ĐẦY ĐỦ CỦA DỰ ÁN = nhân công trực tiếp + phí chung ("chỉ Admin thấy tab Tài khoản" dời sang v13.91).
+   ARTIUS — Quản lý giờ công theo dự án · v13.91
+   Mới ở v13.91 — PHÍ CHUNG LÀ PHẦN RIÊNG CỦA NHÓM THIẾT KẾ & DỰ ÁN ("chỉ Admin thấy tab Tài khoản" dời sang v13.92).
+     · Tab Chi phí bỏ ô "Tổng nhân sự trực tiếp"; phí chung tính đủ mỗi tháng, không nhân theo số người chấm công
+       (tháng đầu dùng app và tháng đang chạy vẫn chỉ tính phần đã có dữ liệu). Đổi tên khoản này ở tab Chi phí, báo cáo PDF / Excel.
+     · Không đổi database: cột artius_overhead.headcount không dùng nữa, luôn ghi 1.
+   Mới ở v13.90 — CHI PHÍ ĐẦY ĐỦ CỦA DỰ ÁN = nhân công trực tiếp + phí chung .
      · Tab Chi phí (features/CostTab.jsx; giữa Nhân sự và Thiết lập, chỉ Admin / BOD): phí chung mỗi tháng + tổng nhân sự trực tiếp, áp dụng từ tháng nào; bảng phân bổ theo tháng
        và chi phí đầy đủ của mọi dự án. Chỉ Admin sửa, BOD xem; trưởng phòng và nhân viên không đọc được.
      · "Cấp bậc năng lực & chi phí nhân công" (LevelBoard) chuyển từ Nhân sự › Tác vụ › Phòng ban & vai trò sang tab Chi phí.

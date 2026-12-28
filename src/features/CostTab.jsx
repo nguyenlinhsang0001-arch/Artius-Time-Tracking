@@ -19,24 +19,23 @@ const pct = (x) => `${(x * 100).toFixed(1).replace(".", ",")}%`;
 
 export function CostTab({ cfg, saveCfg, flash }) {
   const [list, setList] = useState(null), [src, setSrc] = useState(null), [err, setErr] = useState("");
-  const [f, setF] = useState({ amount: "", headcount: "", from: "" }), [busy, setBusy] = useState(false), [del, setDel] = useState(null), [openId, setOpenId] = useState("");
+  const [f, setF] = useState({ amount: "", from: "" }), [busy, setBusy] = useState(false), [del, setDel] = useState(null), [openId, setOpenId] = useState("");
   const load = useCallback(async () => {
     try {
       const o = await loadOverheads(); setErr(""); setList(o);
       const last = o[o.length - 1];
-      setF((x) => (x.amount || x.headcount ? x : { amount: last ? group(last.amount) : "", headcount: last ? String(last.headcount) : "", from: ymText(last ? last.from_ym : fmt(new Date()).slice(0, 7)) }));
+      setF((x) => (x.amount ? x : { amount: last ? group(last.amount) : "", from: ymText(last ? last.from_ym : fmt(new Date()).slice(0, 7)) }));
       const [rows, rates] = await Promise.all([fetchAllSent(), loadRates()]); setSrc({ rows, rates });
     } catch (e) { setErr(isMissingOverhead(e) ? OVERHEAD_SQL_HINT : `Chưa đọc được: ${e?.message || e}`); setList((x) => x || []); }
   }, []);
   useEffect(() => { load(); }, [load]);
 
   const save = async () => {
-    const ym = ymFrom(f.from), a = Number(digits(f.amount)), n = Number(digits(f.headcount));
+    const ym = ymFrom(f.from), a = Number(digits(f.amount));
     if (!(a > 0)) return flash("Nhập phí chung mỗi tháng.", "err");
-    if (!(n > 0)) return flash("Nhập tổng nhân sự trực tiếp của công ty.", "err");
     if (!ym) return flash("Tháng áp dụng ghi dạng 10/2026.", "err");
     setBusy(true);
-    try { await setOverhead(ym, a, n, ""); await load(); flash(`Đã lưu phí chung áp dụng từ ${ymText(ym)}.`); }
+    try { await setOverhead(ym, a); await load(); flash(`Đã lưu phí chung áp dụng từ ${ymText(ym)}.`); }
     catch (e) { flash(isMissingOverhead(e) ? OVERHEAD_SQL_HINT : `Chưa lưu được: ${e?.message || e}`, "err"); }
     finally { setBusy(false); }
   };
@@ -54,19 +53,19 @@ export function CostTab({ cfg, saveCfg, flash }) {
 
   return (
     <div className="space-y-3 md:space-y-4">
-      <Panel title="Phí chung công ty" sub="Chỉ Admin sửa, BOD xem">
+      <Panel title="Phí chung nhóm Thiết kế & Dự án" sub="Chỉ Admin sửa, BOD xem">
         {err && <div className="mb-3 rounded-md border border-amber-900 bg-amber-950/40 px-3 py-2 text-sm text-amber-300">{err}</div>}
         <div className="ro-hide">
-          <div className="grid gap-3 md:grid-cols-3">
-            {[["amount", "Phí chung mỗi tháng (đ)", "200.000.000"], ["headcount", "Tổng nhân sự trực tiếp (gồm Thi công, Xưởng)", "30"], ["from", "Áp dụng từ tháng", "10/2026"]].map(([k, l, ph]) => (
+          <div className="grid gap-3 md:grid-cols-2">
+            {[["amount", "Phí chung mỗi tháng (đ)", "150.000.000"], ["from", "Áp dụng từ tháng", "10/2026"]].map(([k, l, ph]) => (
               <div key={k}>
                 <label htmlFor={`oh-${k}`} className="mb-1 block text-xs text-slate-500">{l}</label>
-                <input id={`oh-${k}`} inputMode={k === "from" ? "text" : "numeric"} placeholder={ph} value={f[k]} onChange={(e) => { const v = e.target.value; setF((x) => ({ ...x, [k]: k === "amount" ? group(v) : k === "headcount" ? digits(v) : v })); }} className={`font-mono ${inputCls}`} />
+                <input id={`oh-${k}`} inputMode={k === "from" ? "text" : "numeric"} placeholder={ph} value={f[k]} onChange={(e) => { const v = e.target.value; setF((x) => ({ ...x, [k]: k === "amount" ? group(v) : v })); }} className={`font-mono ${inputCls}`} />
               </div>
             ))}
           </div>
           <div className="mt-3 flex items-center gap-3 border-t border-slate-800 pt-3">
-            <span className="text-xs text-slate-500">Không tính BOD và phòng ban phụ trợ vào số nhân sự.</span>
+            <span className="text-xs text-slate-500">Chỉ nhập phần của nhóm Thiết kế và Dự án, không gồm phần của Thi công và Xưởng.</span>
             <button onClick={save} disabled={busy} className={`ml-auto shrink-0 ${btnPrimary} disabled:opacity-60`}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Lưu phí chung</button>
           </div>
         </div>
@@ -74,7 +73,7 @@ export function CostTab({ cfg, saveCfg, flash }) {
         {list?.length > 0 && <div className="mt-3 divide-y divide-slate-800 border-t border-slate-800">
           {list.map((x) => (
             <div key={x.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-sm text-slate-300">
-              <span className="w-24">Từ {ymText(x.from_ym)}</span><span className="font-mono text-slate-100">{vnd(Number(x.amount))} đ/tháng</span><span>{x.headcount} người</span>
+              <span className="w-24">Từ {ymText(x.from_ym)}</span><span className="font-mono text-slate-100">{vnd(Number(x.amount))} đ/tháng</span>
               <button onClick={() => setDel(x)} aria-label={`Xoá mức từ ${ymText(x.from_ym)}`} title="Xoá mức này" className={`ro-hide ml-auto ${iconBtn} hover:text-rose-300`}><Trash2 size={14} /></button>
             </div>))}
         </div>}
@@ -86,7 +85,7 @@ export function CostTab({ cfg, saveCfg, flash }) {
         <div className="overflow-x-auto"><table className="w-full text-[13px] text-slate-300">
           <thead><tr className="border-b border-slate-700 text-[11px] text-slate-500"><TH l>Tháng</TH><TH>Tính cho</TH><TH>Người chấm công</TH><TH>Giờ dự án</TH><TH>Phí chung (đ)</TH><TH>Phí chung / giờ dự án (đ)</TH><TH>Giờ ngoài dự án</TH><TH>Chi phí ngoài dự án (đ)</TH></tr></thead>
           <tbody>{view.base.list.map((m) => (
-            <tr key={m.ym} className="border-b border-slate-800"><TD l>{ymText(m.ym)}</TD><TD>{m.part > 0.9995 ? "cả tháng" : m.from ? `${m.from.slice(8)} – ${m.to.slice(8)}/${m.to.slice(5, 7)}` : "chưa tính"}</TD><TD>{m.people}{m.conf ? ` / ${m.conf.headcount}` : ""}</TD><TD>{fmtH(m.H)}</TD><TD>{vnd(m.fee)}</TD><TD>{m.H ? vnd(m.fee / m.H) : "—"}</TD><TD>{fmtH(m.offH)}</TD><TD>{vnd(m.off)}</TD></tr>))}
+            <tr key={m.ym} className="border-b border-slate-800"><TD l>{ymText(m.ym)}</TD><TD>{m.part > 0.9995 ? "cả tháng" : m.from ? `${m.from.slice(8)} – ${m.to.slice(8)}/${m.to.slice(5, 7)}` : "chưa tính"}</TD><TD>{m.people}</TD><TD>{fmtH(m.H)}</TD><TD>{vnd(m.fee)}</TD><TD>{m.H ? vnd(m.fee / m.H) : "—"}</TD><TD>{fmtH(m.offH)}</TD><TD>{vnd(m.off)}</TD></tr>))}
             <tr className="font-medium"><TD l b>Tổng</TD><TD /><TD /><TD b>{fmtH(sums.H)}</TD><TD b>{vnd(sums.fee)}</TD><TD b>{sums.H ? vnd(sums.fee / sums.H) : "—"}</TD><TD b>{fmtH(sums.offH)}</TD><TD b>{vnd(sums.off)}</TD></tr>
           </tbody></table></div>
         <div className="mt-2 text-xs text-slate-500">Chi phí ngoài dự án không bổ vào dự án. Không gồm nghỉ không lương.</div>

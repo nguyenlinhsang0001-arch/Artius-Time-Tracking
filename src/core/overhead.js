@@ -1,10 +1,11 @@
 /* ARTIUS TIME v13.90 — CHI PHÍ ĐẦY ĐỦ CỦA DỰ ÁN. MỘT CHỖ TÍNH — tab Chi phí, báo cáo dự án (PDF, Excel) và Excel chấm công cùng gọi.
    Luật (Sang chốt 28/12/2026) — tính RIÊNG TỪNG THÁNG, rồi cộng lại:
-     chi phí đầy đủ = nhân công trực tiếp (core/cost.js) + phí chung công ty
+     chi phí đầy đủ = nhân công trực tiếp (core/cost.js) + phí chung nhóm Thiết kế & Dự án
      · Tỷ lệ của dự án = giờ của dự án ÷ tổng giờ dự án của mọi người trong tháng (dự án nội bộ cũng gánh như dự án khách).
      · Giờ ngoài dự án (phép, trống việc, đào tạo, việc chung, quản lý chung…) KHÔNG bổ vào dự án: là chi phí của công ty, chỉ hiện ở tab Chi phí
        và sheet "Ngoài dự án" của Excel chấm công. Nghỉ không lương không tính tiền: công ty không trả.
-     · Phí chung của nhóm đang chấm công = phí chung cả công ty × số người có chấm công trong tháng ÷ tổng nhân sự trực tiếp của công ty.
+     · Phí chung nhập vào đã là phần riêng của nhóm Thiết kế & Dự án (v13.91): tính đủ mỗi tháng, không nhân theo số người chấm công.
+       Khi Thi công / Xưởng cũng chấm công trên app thì phải tách phí chung theo nhóm.
      · Tháng mới có dữ liệu một phần (tháng đầu dùng app, tháng đang chạy): chỉ tính phần tháng đã có dữ liệu, theo giờ chuẩn của các ngày,
        từ thứ Hai của tuần chấm đầu tiên tới hết tuần đã qua gần nhất. */
 import { addDays, fmt, lastOfMonth, mondayOf, parseD } from "./date.jsx";
@@ -38,8 +39,8 @@ export function overheadBase({ cfg, rows, rates, overheads, firstDay, now = new 
   }
   for (const M of Object.values(months)) {
     const o = overheadOf(overheads, M.ym), t = monthPart(cfg, M.ym, first, now);
-    M.people = M.ppl.size; M.conf = o; M.share = o ? Math.min(1, M.people / o.headcount) : 0; Object.assign(M, t);
-    M.fee = o ? Number(o.amount) * M.share * M.part : 0;
+    M.people = M.ppl.size; Object.assign(M, t);
+    M.fee = o ? Number(o.amount) * M.part : 0;
   }
   return { months, projs, list: Object.keys(months).sort().map((k) => months[k]) };
 }
@@ -55,7 +56,7 @@ export function fullCost(byMonth, base) {
   return { list, sum };
 }
 export const byMonthOf = (rows, calc) => { const o = {}; for (const r of rows) { const c = calc(r), k = r.ngay.slice(0, 7), x = o[k] || (o[k] = { h: 0, d: 0 }); x.h += c.h; x.d += c.cost || 0; } return o; };
-export const FULL_PARTS = [["d", "Nhân công trực tiếp", "#1b2a49"], ["v", "Phí chung công ty", "#b9863f"]];
+export const FULL_PARTS = [["d", "Nhân công trực tiếp", "#1b2a49"], ["v", "Phí chung nhóm Thiết kế & Dự án", "#b9863f"]];
 const dm = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : "");
 export const ymText = (ym) => `${ym.slice(5, 7)}/${ym.slice(0, 4)}`;
 export function fullNotes(f) {
