@@ -1,15 +1,17 @@
 /* ARTIUS TIME v13.84 — DỰNG HTML BÁO CÁO PDF MỘT DỰ ÁN (A4 ngang) từ số liệu của reportData.buildReport.
-   Trang 1 Tổng quan · Trang 2 Nhân sự theo tuần + tăng ca · Trang 3 Tác vụ × nhân sự (đủ mọi tác vụ, theo nhóm tác vụ).
+   Trang 1 Tổng quan · Trang 2 Nhân sự theo tuần · Trang 3 Tác vụ × nhân sự (đủ mọi tác vụ, theo nhóm tác vụ) + tăng ca · Trang 4 Cấp bậc & chi phí (v13.89).
    Bảng dài tự chảy sang trang sau (tiêu đề cột lặp lại); chân trang có số trang (lề trang @page).
    Chỉ dùng HTML + SVG tĩnh để bản in sắc nét, không cần thư viện. Bố cục đã duyệt ở bản mẫu "Đề xuất gộp A + C". */
 import { ddmmyyyy } from "../../core/schedule.js";
 import { reportFileName } from "./reportName.js";
 import { burnSum } from "./reportData.js";
+import { costNotes, costOrNull, moneyText, rateText } from "../../core/cost.js";
 
 const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const f = (h) => { const v = Math.round((Number(h) || 0) * 10) / 10; return String(+v.toFixed(1)); };
 const pct = (a, b, d = 0) => (b ? `${((a / b) * 100).toFixed(d)}%` : "—");
 const sgn = (v) => `${v > 0 ? "+" : ""}${f(v)}`;
+const lvTag = (l) => (l ? ` <span style="font-weight:400;font-size:8.5px;color:#64748b">${E(l)}</span>` : "");   // v13.89: cấp bậc cạnh tên
 const ddmm = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : "");
 export const PALETTE = [["#1b2a49", "#e8edf5"], ["#2f4b7c", "#e3e9f3"], ["#52687f", "#e9edf1"], ["#6b5b3e", "#f3efe6"], ["#7a4a4a", "#f3e6e6"], ["#3d6b57", "#e3efe9"], ["#4a5568", "#eceff1"], ["#8a94a6", "#f1f3f6"]];
 
@@ -257,7 +259,7 @@ function page2(m) {
       t.mem.forEach((p) => {
         const w1 = (p.h / hmax) * 100, w2 = (p.ot / hmax) * 100;
         const hc = (v, i) => { if (!v) return cell(v, `${bl(i)}color:#cbd5e1`); const a = 0.12 + 0.83 * Math.min(1, v / vmax); return cell(v, `${bl(i)}background:${tint(c, a)};color:${a > 0.5 ? "#fff" : "#0f172a"}`); };
-        rows.push(`<tr><td style="padding-left:14px;white-space:nowrap"><b>${E(p.name)}</b></td>${p.per.map(hc).join("")}
+        rows.push(`<tr><td style="padding-left:14px;white-space:nowrap"><b>${E(p.name)}</b>${lvTag(p.level)}</td>${p.per.map(hc).join("")}
 <td class="r mono" style="min-width:118px"><div style="display:flex;align-items:center;gap:6px"><span style="flex:1;height:8px;position:relative;background:#eef2f8;border-radius:2px"><span style="position:absolute;left:0;top:0;bottom:0;width:${w1.toFixed(1)}%;background:${tint(c, 0.45)};border-radius:2px"></span>${p.ot ? `<span style="position:absolute;top:0;bottom:0;left:${(w1 - w2).toFixed(1)}%;width:${w2.toFixed(1)}%;background:${c}"></span>` : ""}</span><b>${f(p.h)}</b></div></td><td class="r mono">${pct(p.h, m.total)}</td><td class="r mono muted">${pct(p.h, t.h)}</td></tr>`);
       });
     });
@@ -265,7 +267,7 @@ function page2(m) {
   const h8 = `<tr><td colspan="${n + 1 + NR}" style="padding:14px 0 2px;border:0"><h2 style="margin:0"><span class="k">8</span>Nhân sự theo ${U}</h2></td></tr>`;
   const note = `<div class="note">${showN ? "" : "Ô càng đậm càng nhiều giờ; số từng ô xem ở file Excel. "}Thanh ở cột Tổng: giờ của người đó so với người nhiều giờ nhất; phần đậm cuối thanh = tăng ca.</div>`;
   return `<h2><span class="k">7</span>${E(burnTitle(m))}</h2>
-<table class="g p2t" style="table-layout:fixed"><colgroup><col style="width:165px">${L.map(() => "<col>").join("")}<col style="width:240px"><col style="width:60px"><col style="width:72px"></colgroup><tbody>${chartRow}${head.replace("<tr>", '<tr class="lab">').replace(/<th class="r">Tổng<\/th>.*<\/tr>$/, `<th colspan="${NR}"></th></tr>`)}${h8}${head}${rows.join("")}</tbody></table>${note}`;
+<table class="g p2t" style="table-layout:fixed"><colgroup><col style="width:195px">${L.map(() => "<col>").join("")}<col style="width:240px"><col style="width:60px"><col style="width:72px"></colgroup><tbody>${chartRow}${head.replace("<tr>", '<tr class="lab">').replace(/<th class="r">Tổng<\/th>.*<\/tr>$/, `<th colspan="${NR}"></th></tr>`)}${h8}${head}${rows.join("")}</tbody></table>${note}`;
 }
 
 /* mục 10 — tăng ca gộp (cuối trang 3) */
@@ -274,7 +276,7 @@ function otSection(m) {
   if (m.ot) {
     /* mục 10 — tăng ca gộp: Nhân sự / Bộ phận / Tác vụ / OT1 / OT2 … / Tổng */
     const bandCols = m.bands.map((b, i) => `<th class="r" style="letter-spacing:0">OT${i + 1}<div style="font-weight:400;text-transform:none;font-size:8px">${E(b.label)}</div></th>`).join("");
-    const body = m.otPeople.map((p) => p.rows.map((o, j) => `<tr${j === 0 ? ' class="pfirst"' : ""}>${j === 0 ? `<td rowspan="${p.rows.length}" style="vertical-align:top"><b>${E(p.name)}</b></td><td rowspan="${p.rows.length}" class="mono" style="vertical-align:top">${E(p.team)}</td>` : ""}<td>${E(o.name)}</td>${m.bands.map((b) => `<td class="r mono">${o.b[b.k] ? f(o.b[b.k]) : "—"}</td>`).join("")}<td class="r mono"><b>${f(o.h)}</b></td></tr>`).join("")).join("");
+    const body = m.otPeople.map((p) => p.rows.map((o, j) => `<tr${j === 0 ? ' class="pfirst"' : ""}>${j === 0 ? `<td rowspan="${p.rows.length}" style="vertical-align:top"><b>${E(p.name)}</b>${lvTag(p.level)}</td><td rowspan="${p.rows.length}" class="mono" style="vertical-align:top">${E(p.team)}</td>` : ""}<td>${E(o.name)}</td>${m.bands.map((b) => `<td class="r mono">${o.b[b.k] ? f(o.b[b.k]) : "—"}</td>`).join("")}<td class="r mono"><b>${f(o.h)}</b></td></tr>`).join("")).join("");
     const tot = m.bands.map((b) => m.otByTask.reduce((a, o) => a + (o.b[b.k] || 0), 0));
     ot = `<div style="margin-top:12px"><h2><span class="k">10</span>Tăng ca · ${f(m.ot)} h (${pct(m.ot, m.total)})</h2><table class="g ot"><thead><tr><th style="width:22%">Nhân sự</th><th style="width:8%">Bộ phận</th><th>Tác vụ</th>${bandCols}<th class="r">Tổng</th></tr></thead>${body}
 <tr class="sum"><td colspan="3">Tổng</td>${tot.map((v) => `<td class="r mono">${f(v)}</td>`).join("")}<td class="r mono">${f(m.ot)}</td></tr></table></div>`;
@@ -314,6 +316,19 @@ function page3(m) {
   return `<h2><span class="k">9</span>Tác vụ × ${byPerson ? "nhân sự" : "bộ phận"} (giờ)</h2><table class="g t">${`<thead>${head}</thead>`}${rows.join("")}</table>${otSection(m)}`;
 }
 
+/* trang 4: mục 11 — giờ và chi phí nhân công trực tiếp theo cấp bậc › nhân sự (số liệu: core/cost.js) */
+export const costTitle = (m) => (m.cost.show ? "Cấp bậc & chi phí nhân công trực tiếp" : "Giờ theo cấp bậc");
+function page4(m) {
+  const c = m.cost, S = c.sum, th = (t) => `<th class="r">${t}</th>`, r = (v, b) => `<td class="r mono">${b ? `<b>${v}</b>` : v}</td>`;
+  const cells = (o, b) => r(o.n ? f(o.n) : "—") + r(o.ot ? f(o.ot) : "—") + r(o.w ? f(o.w) : "—") + r(f(o.h), b) + r(pct(o.h, S.h))
+    + (c.show ? r(rateText(o)) + r(o.nCost ? moneyText(o.nCost) : "—") + r(o.oCost ? moneyText(o.oCost) : "—") + r(moneyText(costOrNull(o)), b) + r(o.rates.length ? pct(o.cost, S.cost) : "—") : "");
+  const body = c.list.map((L) => `<tr class="grp"><td>${E(L.name)} <span class="muted" style="font-weight:400">· ${L.mem.length} người</span></td><td>${E(L.role)}</td>${cells(L, true)}</tr>`
+    + L.mem.map((p) => `<tr><td style="padding-left:14px">${E(p.name)}</td><td class="muted">${E(p.role)}</td>${cells(p)}</tr>`).join("")).join("");
+  return `<h2><span class="k">11</span>${costTitle(m)}</h2><table class="g"><thead><tr><th>Cấp bậc › Nhân sự</th><th>Vai trò</th>${["Giờ thường", "Tăng ca", "T.ca quy đổi", "Tổng giờ", "% giờ", ...(c.show ? ["Đơn giá (đ/h)", "Tiền giờ thường", "Tiền tăng ca", "Thành tiền (đ)", "% tiền"] : [])].map(th).join("")}</tr></thead>${body}
+<tr class="sum"><td colspan="2">Tổng</td>${r(f(S.n)) + r(f(S.ot)) + r(f(S.w)) + r(f(S.h)) + r("100%") + (c.show ? r("") + r(S.rates.length ? moneyText(S.nCost) : "—") + r(S.rates.length ? moneyText(S.oCost) : "—") + r(moneyText(costOrNull(S))) + r(S.rates.length ? "100%" : "—") : "")}</tr></table>
+${costNotes(c, f).map((x) => `<div class="note">${E(x)}</div>`).join("")}`;
+}
+
 /* bổ sung ngày, giờ xuất, màu bộ phận — dùng chung cho PDF và Excel (gọi nhiều lần không sao) */
 export function prepareReport(m) {
   if (m.thisToday) return m;
@@ -323,7 +338,7 @@ export function prepareReport(m) {
   return m;
 }
 
-/* trang 2 (mục 7–8) và trang 3 (mục 9–10) vừa khít 1 trang A4: thừa chỗ → giãn dòng bảng (tối đa +8px); thiếu chỗ → co chữ (zoom tối thiểu 80%), vẫn thiếu thì tràn sang trang sau. Chạy lúc tải và ngay trước khi in */
+/* trang 2 (mục 7–8), trang 3 (mục 9–10) và trang 4 (mục 11) vừa khít 1 trang A4: thừa chỗ → giãn dòng bảng (tối đa +8px); thiếu chỗ → co chữ (zoom tối thiểu 80%), vẫn thiếu thì tràn sang trang sau. Chạy lúc tải và ngay trước khi in */
 const FIT_JS = `(function(){function fit(){var m=document.createElement('div');m.style.cssText='height:187mm;position:absolute;visibility:hidden;width:1px';document.body.appendChild(m);var A=m.offsetHeight;m.parentNode.removeChild(m);
 var bs=document.querySelectorAll('.fitbox');for(var k=0;k<bs.length;k++){var o=bs[k],f=o.firstElementChild,z=1;f.style.zoom=1;
 f.style.setProperty('--ex','0px');for(var i=0;i<5;i++){var h=o.offsetHeight;if(h<=A)break;if(z<=0.8)break;z=Math.max(0.8,z*A/h*0.99);f.style.zoom=z;}
@@ -335,7 +350,7 @@ export function reportHtml(m) {
   const title = reportFileName(m);
   const footL = title.replace(/["\\]/g, "");
   const body = m.total
-    ? `<section class="pg p1">${page1(m)}</section><section class="pg"><div class="fitbox"><div class="fit">${page2(m)}</div></div></section><section class="pg"><div class="fitbox"><div class="fit">${page3(m)}</div></div></section>`
+    ? `<section class="pg p1">${page1(m)}</section><section class="pg"><div class="fitbox"><div class="fit">${page2(m)}</div></div></section><section class="pg"><div class="fitbox"><div class="fit">${page3(m)}</div></div></section><section class="pg"><div class="fitbox"><div class="fit">${page4(m)}</div></div></section>`
     : `<section class="pg">${header(m, true)}<p class="muted">Chưa có giờ đã gửi trong phạm vi này.</p></section>`;
   return { title, html: `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>${E(title)}</title><style>${CSS(footL)}</style></head><body>${body}<script>${FIT_JS}</script></body></html>` };
 }

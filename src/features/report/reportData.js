@@ -9,14 +9,16 @@
 import { supabase } from "../../storage.js";
 import { addDays, fmt, mondayOf, parseD, weeklyTarget } from "../../core/date.jsx";
 import {
-  DEPTS, LEAVE_TASKS, NO_PROJECT, OT_TASKS, PHASES, isLeaveTask, isOtId, otBandKey, otText, parentRole, projBudgets, projPhaseIsOpen,
+  DEPTS, LEAVE_TASKS, NO_PROJECT, OT_TASKS, PHASES, isLeaveTask, isOtId, levelOn, otBandKey, otText, parentRole, projBudgets, projPhaseIsOpen,
   roleInfo, roleParentMap, roleTitle, taskText,
 } from "../../core/domain.jsx";
+import { levelCost, levelTrail } from "../../core/cost.js";
 import { projectQuota } from "../../core/quota.js";
 import { deadlineOf, forecastToDeadline, phaseTime } from "../../core/schedule.js";
 import { firstPlanMonday, joinYears, mondaysInSlot, normalizeYear, slotIndexOf } from "../planning/planCalc.js";
 import { loadPlan } from "../planning/planStore.js";
 import { loadDeadlineRevs } from "../deadlineStore.js";
+import { loadRates } from "../levelRates.js";
 
 export const MAX_WEEKS = 12;        // cột tuần ở trang 2; các tuần trước gộp vào "Trước đó"
 export const MAX_PERSON_COLS = 12;  // trang 3: quá số người này thì cột = bộ phận
@@ -35,11 +37,12 @@ async function selectAll(build) {
 
 export async function fetchReportSource(project, cfg) {
   const pid = project.id;
-  const [sent, unsent, revs] = await Promise.all([
-    selectAll(() => supabase.from("artius_hours").select("emp_id,ngay,phase_id,task_id,ot_for,vai_tro,gio")
+  const [sent, unsent, revs, rates] = await Promise.all([
+    selectAll(() => supabase.from("artius_hours").select("emp_id,ngay,phase_id,task_id,ot_for,vai_tro,cap_bac,gio")
       .eq("project_id", pid).eq("da_gui", true).gt("gio", 0).order("ngay").order("emp_id")),
     selectAll(() => supabase.from("artius_hours").select("emp_id,phase_id,gio").eq("project_id", pid).eq("da_gui", false).gt("gio", 0)),
     loadDeadlineRevs(pid).catch(() => null),
+    loadRates(),   // v13.89: đơn giá giờ theo cấp (chỉ Admin / BOD đọc được). Lỗi thì báo lỗi, không xuất báo cáo thiếu tiền
   ]);
   // kế hoạch: các năm có giờ (đọc lỗi / chưa có bảng → không có kế hoạch, báo cáo vẫn ra)
   let plan = null, y0 = null, y1 = null;
@@ -49,7 +52,7 @@ export async function fetchReportSource(project, cfg) {
     const ys = []; for (let y = y0; y <= y1; y++) ys.push(y);
     try { plan = joinYears(await Promise.all(ys.map((y) => loadPlan(y).then((r) => normalizeYear(r, y)).catch((e) => { if (y === y0) return {}; throw e; })))); } catch { plan = null; }
   }
-  return { sent, unsent, revs, plan, y0, y1, std: weeklyTarget(cfg.hours) || 44 };
+  return { sent, unsent, revs, rates, plan, y0, y1, std: weeklyTarget(cfg.hours) || 44 };
 }
 
 /* ─── tính ────────────────────────────────────────────────────────────────── */
@@ -186,7 +189,8 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
     const role = r.vai_tro || e?.role || "";
     const team = parentRole(pm, role) || "—";
     const k = `${r.emp_id}|${team}`, h = Number(r.gio);
-    const p = ppl.get(k) || { id: r.emp_id, key: k, name: e?.name || "(nhân sự đã xoá)", team, role, lastDay: "", h: 0, ot: 0, weeks: Array(nCols).fill(0), per: Array(nPer).fill(0), tasks: {} };
+    const p = ppl.get(k) || { id: r.emp_id, key: k, name: e?.name || "(nhân sự đã xoá)", team, role, lastDay: "", h: 0, ot: 0, lv: [], weeks: Array(nCols).fill(0), per: Array(nPer).fill(0), tasks: {} };
+    p.lv.push([r.ngay, r.cap_bac ?? levelOn(e, r.ngay)]);
     p.h += h; p.weeks[colOf(r.ngay)] += h; p.per[perOf(r.ngay)] += h;
     if (r.ngay >= p.lastDay) { p.lastDay = r.ngay; p.role = role; }
     if (isOtId(r.task_id)) {
@@ -202,6 +206,7 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
     }
     ppl.set(k, p);
   }
+  for (const p of ppl.values()) p.level = levelTrail(p.lv);   // cấp tại ngày chấm; đổi cấp giữa chừng → "2D-02 → 2D-01"
   const deptOf = (team, emp) => roleInfo(team)?.dept || emp?.dept || "Khác";
   const teamMap = new Map();
   for (const p of ppl.values()) {
@@ -233,7 +238,7 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
   const otName = (fid) => { const t = fid ? taskById.get(fid) : null; return fid ? (t ? taskText(t) : "(tác vụ đã xoá)") : "Chưa rõ tác vụ"; };
   /* bảng tăng ca gộp: mỗi người (nhiều giờ trước) → các tác vụ (nhiều giờ trước) × khung giờ */
   const otPeople = [...ppl.values()].filter((p) => p.ot).sort((a, b) => b.ot - a.ot)
-    .map((p) => ({ key: p.key, name: p.name, team: p.team, h: p.ot, rows: Object.entries(p.otT || {}).map(([fid, v]) => ({ name: otName(fid), b: v.b, h: v.h })).sort((a, b) => b.h - a.h) }));
+    .map((p) => ({ key: p.key, name: p.name, team: p.team, level: p.level, h: p.ot, rows: Object.entries(p.otT || {}).map(([fid, v]) => ({ name: otName(fid), b: v.b, h: v.h })).sort((a, b) => b.h - a.h) }));
   const otByTask = [...otMap.values()].map((o) => { const t = o.forId ? taskById.get(o.forId) : null; return { ...o, name: o.forId ? (t ? taskText(t) : "(tác vụ đã xoá)") : "Chưa rõ tác vụ" }; })
     .sort((a, b) => b.h - a.h);
 
@@ -245,6 +250,9 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
   const burn = { act: cumul(per.labels.map((_, i) => teams.reduce((a, t) => a + t.per[i], 0))), plan: hasPlan ? cumul(planPer) : null, budget: budget || null, fc: fcs,
     upto: pastWeeks[pastWeeks.length - 1] || "", teams: burnTeams(teams, hasPlan && pastWeeks.length ? planTeam : null) };
 
+  /* mục 11: giờ và chi phí nhân công trực tiếp theo cấp bậc */
+  const cost = levelCost({ cfg, rows, rates: src.rates ?? null, empById, taskById, pm });
+
   const unsent = (scope ? src.unsent.filter((r) => r.phase_id === scope) : src.unsent);
   const unsentH = unsent.reduce((a, r) => a + Number(r.gio), 0);
   const unsentPeople = new Set(unsent.map((r) => r.emp_id)).size;
@@ -254,7 +262,7 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
     client: project.client || "", pm: project.pm ? empById.get(project.pm)?.name || "(nhân sự đã xoá)" : "",
     phases, inScope, focus, total, budget, rate, ot,
     weekLabels, weekRows, earlier, shownWeeks, allWeeks, hasPlan, planDone, actualDone, nPastWeeks: pastWeeks.length,
-    depts, teams, people, otherDepts, tasks: taskList, groups: groupOrder, otByTask, otPeople, per, burn, bands: [...bands.entries()].map(([k, label]) => ({ k, label })),
+    depts, teams, people, otherDepts, tasks: taskList, groups: groupOrder, otByTask, otPeople, per, burn, cost, bands: [...bands.entries()].map(([k, label]) => ({ k, label })),
     unsentH, unsentPeople, revs: src.revs, firstDay: rows[0]?.ngay || "", lastDay: rows[rows.length - 1]?.ngay || "",
   };
 }

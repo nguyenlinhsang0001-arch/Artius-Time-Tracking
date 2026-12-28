@@ -10,12 +10,14 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { supabase } from "../storage.js";
 import { currentUser } from "../auth.js";
+import { costOfRow, levelTrail } from "../core/cost.js";
 import { fmt, lastOfMonth, mondayOf, parseD, weeklyTarget } from "../core/date.jsx";
 import { LEAVE_TASKS, NO_PROJECT, OT_TASKS, empNameTag, isIdleTask, isLeaveTask, isOtId, roleTitle, taskText, IDLE_TASK } from "../core/domain.jsx";
-import { H1, LINK, NUM, SUB, SUM, attachCharts, link, pName, r2 } from "./xlsxParts.js";
+import { H1, LINK, NUM, SUB, SUM, attachCharts, link, pName, patchSheet, r2 } from "./xlsxParts.js";
 import { projSheet } from "./hoursProjectSheet.js";
 import { outSheet } from "./hoursOutSheet.js";
 import { loadDeadlineRevs } from "./deadlineStore.js";
+import { loadRates } from "./levelRates.js";
 import { joinYears, normalizeYear } from "./planning/planCalc.js";
 import { loadPlan } from "./planning/planStore.js";
 import { shortNames } from "./report/reportHtml.js";
@@ -29,7 +31,7 @@ const add = (o, k, v) => { o[k] = (o[k] || 0) + v; };
 export async function fetchHours(ym) {
   const out = [];
   for (let from = 0; ; from += PAGE) {
-    let q = supabase.from("artius_hours").select("emp_id,ngay,project_id,phase_id,task_id,ot_for,vai_tro,gio").eq("da_gui", true).gt("gio", 0);
+    let q = supabase.from("artius_hours").select("emp_id,ngay,project_id,phase_id,task_id,ot_for,vai_tro,cap_bac,gio").eq("da_gui", true).gt("gio", 0);
     if (ym) q = q.gte("ngay", `${ym}-01`).lte("ngay", fmt(lastOfMonth(parseD(`${ym}-01`))));
     const { data, error } = await q.order("ngay").order("emp_id").order("ym").order("row_no").range(from, from + PAGE - 1);
     if (error) throw new Error(error.message);
@@ -53,7 +55,7 @@ function periodsOf(months, days) {
 
 /* ─── tính ─────────────────────────────────────────────────────────────────
    onlyListed: tài khoản trưởng phòng — chỉ lấy người có trong danh sách của phòng, giống bảng công đang xem */
-export function buildHours({ cfg, rows, onlyListed = false }) {
+export function buildHours({ cfg, rows, onlyListed = false, rates = null }) {
   const empById = new Map((cfg.employees || []).map((e, i) => [e.id, { ...e, i }]));
   const projById = new Map((cfg.projects || []).map((p) => [p.id, p]));
   const taskById = new Map([IDLE_TASK, ...(cfg.tasks || []), ...LEAVE_TASKS, ...OT_TASKS].map((t) => [t.id, t]));
@@ -65,21 +67,25 @@ export function buildHours({ cfg, rows, onlyListed = false }) {
     for (const r of src) { if (r.ngay < min) min = r.ngay; if (r.ngay > max) max = r.ngay; }
     for (let [y, m] = min.split("-").map(Number); `${y}-${String(m).padStart(2, "0")}` <= max.slice(0, 7);) { months.push(`${y}-${String(m).padStart(2, "0")}`); m += 1; if (m > 12) { m = 1; y += 1; } }
   }
+  const calc = costOfRow({ cfg, rates, empById, taskById });   // v13.89: cấp tại ngày chấm + chi phí (chỉ giờ dự án; giờ ngoài dự án chưa phân bổ)
   const per = periodsOf(months, src.map((r) => r.ngay));
   const projs = new Map(), emps = new Map();
-  const node = (x) => ({ ...x, h: 0, ot: 0, m: {}, p: per.labels.map(() => 0) });   // m: theo tháng · p: theo kỳ
-  const put = (n, ym, k, h, ot) => { n.h += h; n.p[k] += h; add(n.m, ym, h); if (ot) n.ot += h; };
+  const node = (x) => ({ ...x, h: 0, ot: 0, cost: 0, m: {}, p: per.labels.map(() => 0) });   // m: theo tháng · p: theo kỳ
+  const put = (n, ym, k, h, ot, cost) => { n.h += h; n.cost += cost; n.p[k] += h; add(n.m, ym, h); if (ot) n.ot += h; };
   const total = node({});
   for (const r of src) {
     const h = Number(r.gio), ym = r.ngay.slice(0, 7), k = per.of(r.ngay), ot = isOtId(r.task_id);
     const pid = !r.project_id || r.project_id === NO_PROJECT || isLeaveTask(r.task_id) || isIdleTask(r.task_id) ? OUT : r.project_id;
     const e = empById.get(r.emp_id);
     if (!projs.has(pid)) { const p = projById.get(pid); projs.set(pid, { ...node({ id: pid, code: p?.code || "", name: pid === OUT ? S_OUT : p?.name || "(dự án đã xoá)" }), people: new Map(), proj: p, w: {}, tk: new Map(), rows: [] }); }   // w: tuần → giờ · tk: tác vụ (không gồm tăng ca) · rows: dòng gốc cho báo cáo dự án
-    if (!emps.has(r.emp_id)) emps.set(r.emp_id, { ...node({ id: r.emp_id, code: e?.code || "", name: empNameTag(e), role: roleTitle(e?.role), dept: e?.dept || "", i: e ? e.i : 1e6 }), projs: new Map() });
+    if (!emps.has(r.emp_id)) emps.set(r.emp_id, { ...node({ id: r.emp_id, code: e?.code || "", name: empNameTag(e), role: roleTitle(e?.role), dept: e?.dept || "", i: e ? e.i : 1e6 }), projs: new Map(), lv: [] });
     const P = projs.get(pid), E = emps.get(r.emp_id);
-    if (!P.people.has(r.emp_id)) P.people.set(r.emp_id, node({ id: r.emp_id }));
+    if (!P.people.has(r.emp_id)) P.people.set(r.emp_id, { ...node({ id: r.emp_id }), lv: new Map() });
     if (!E.projs.has(pid)) E.projs.set(pid, node({ id: pid }));
-    for (const n of [total, P, E, P.people.get(r.emp_id), E.projs.get(pid)]) put(n, ym, k, h, ot);
+    const c = calc(r), cost = pid === OUT ? 0 : c.cost || 0, pe = P.people.get(r.emp_id);
+    E.lv.push([r.ngay, c.level]);
+    { const q = `${c.level}|${k}`, v = pe.lv.get(q) || { level: c.level, k, h: 0, ot: 0, cost: null }; v.h += h; if (ot) v.ot += h; if (pid !== OUT && c.cost != null) v.cost = (v.cost || 0) + c.cost; pe.lv.set(q, v); }
+    for (const n of [total, P, E, P.people.get(r.emp_id), E.projs.get(pid)]) put(n, ym, k, h, ot, cost);
     P.rows.push(r); add(P.w, fmt(mondayOf(parseD(r.ngay))), h);
     if (!ot) { const t = P.tk.get(r.task_id) || { name: taskName(r.task_id), h: 0 }; t.h += h; P.tk.set(r.task_id, t); }
   }
@@ -103,64 +109,68 @@ export function buildHours({ cfg, rows, onlyListed = false }) {
   for (const e of cols) { e.short = sn.get(e.id); const n = (uq.get(e.name) || 0) + 1; uq.set(e.name, n); e.uname = n > 1 ? `${e.name} (${n})` : e.name; }
   /* phòng ban (thứ tự ở Thiết lập, chưa có phòng để cuối) › người cùng vai trò đứng cạnh nhau */
   const dIdx = new Map((cfg.depts || []).map((x, i) => [typeof x === "string" ? x : x?.id || x?.name, i])), byDept = new Map();
-  for (const e of cols) { if (!byDept.has(e.dept)) byDept.set(e.dept, { ...node({ name: e.dept }), people: [] }); const g = byDept.get(e.dept); g.people.push(e); g.h += e.h; g.ot += e.ot; for (const [k, v] of Object.entries(e.m)) add(g.m, k, v); }
+  for (const e of cols) { if (!byDept.has(e.dept)) byDept.set(e.dept, { ...node({ name: e.dept }), people: [] }); const g = byDept.get(e.dept); g.people.push(e); g.h += e.h; g.ot += e.ot; g.cost += e.cost; for (const [k, v] of Object.entries(e.m)) add(g.m, k, v); }
   const depts = [...byDept.values()].sort((a, b) => (!a.name) - (!b.name) || (dIdx.get(a.name) ?? 999) - (dIdx.get(b.name) ?? 999) || a.name.localeCompare(b.name, "vi"));
   const people = [...emps.values()];
-  return { months, per, cols, total, projs: list, projOf: projs, people, depts, empOf: emps };
+  for (const e of people) e.level = levelTrail(e.lv);
+  return { showCost: Array.isArray(rates) && rates.length > 0, months, per, cols, total, projs: list, projOf: projs, people, depts, empOf: emps };
 }
 
 /* ─── dựng sheet ──────────────────────────────────────────────────────────── */
 const mLabel = (ym) => `${ym.slice(5, 7)}/${ym.slice(0, 4)}`;
 /* các cột số: tháng… · Tổng (bỏ khi chỉ có 1 tháng) · Trong đó tăng ca */
-const numHead = (d) => [...d.months.map(mLabel), ...(d.months.length > 1 ? ["Tổng"] : []), "Tăng ca"];
+const numHead = (d) => [...d.months.map(mLabel), ...(d.months.length > 1 ? ["Tổng"] : []), "Tăng ca", ...(d.showCost ? ["Chi phí dự án (đ)"] : [])];
 function numCells(g, r, c, d, n, s) {
   const cells = [...d.months.map((k) => [n.m[k]]), ...(d.months.length > 1 ? [[n.h, 1]] : []), [n.ot]];
   cells.forEach(([v, bold], i) => g.put(r, c + i, v ? r2(v) : "", st({ ...s, h: "right", ...(bold ? { b: true } : {}) }), v ? NUM : undefined));
+  if (d.showCost) g.put(r, c + cells.length, n.cost ? Math.round(n.cost) : "", st({ ...s, h: "right" }), "#,##0");
 }
 const DEPT = { bg: "#1b2a49", c: "#ffffff", b: true }, LINE = { bb: ["thin", "#f1f5f9"] }, EMP = { bg: "#e8edf5", c: "#1b2a49", b: true };
 
 function empSheet(X, d, note) {
-  const g = makeGrid(), nh = numHead(d), C0 = 3, links = [];
+  const g = makeGrid(), nh = numHead(d), C0 = 4, links = [];
   g.put(0, 0, "CHI TIẾT NHÂN SỰ", H1); g.height(0, 24);
   g.put(1, 0, note, SUB);
   let r = 3;
-  ["Nhân sự", "Vai trò", "Dự án"].forEach((h, i) => g.put(r, i, h, TH()));
+  ["Nhân sự", "Vai trò", "Cấp bậc", "Dự án"].forEach((h, i) => g.put(r, i, h, TH()));
   nh.forEach((h, i) => g.put(r, C0 + i, h, TH("right")));
   r++;
   const lv = [];   // [dòng, cấp nhóm] — 1 = nhân sự, 2 = dự án (thu gọn sẵn)
   for (const dp of d.depts) {
-    g.put(r, 0, dp.name ? `PHÒNG ${dp.name.toUpperCase()}` : "CHƯA CÓ PHÒNG BAN", st(DEPT)); g.put(r, 1, `${dp.people.length} nhân sự`, st({ ...DEPT, b: false })); g.put(r, 2, "", st(DEPT));
+    g.put(r, 0, dp.name ? `PHÒNG ${dp.name.toUpperCase()}` : "CHƯA CÓ PHÒNG BAN", st(DEPT)); g.put(r, 1, `${dp.people.length} nhân sự`, st({ ...DEPT, b: false })); g.put(r, 2, "", st(DEPT)); g.put(r, 3, "", st(DEPT));
     numCells(g, r, C0, d, dp, DEPT); r++;
     for (const e of dp.people) {
-      g.put(r, 0, `  ${e.name}`, st(EMP)); g.put(r, 1, e.role, st({ ...EMP, b: false })); g.put(r, 2, `Cộng ${e.projs.size} mục`, st({ ...EMP, b: false }));
+      g.put(r, 0, `  ${e.name}`, st(EMP)); g.put(r, 1, e.role, st({ ...EMP, b: false })); g.put(r, 2, e.level || "Chưa có cấp", st({ ...EMP, b: false })); g.put(r, 3, `Cộng ${e.projs.size} mục`, st({ ...EMP, b: false }));
       numCells(g, r, C0, d, e, EMP); lv.push([r, 1]); r++;
       const mine = d.projs.filter((p) => e.projs.has(p.id)).sort((x, y) => (x.id === OUT) - (y.id === OUT) || e.projs.get(y.id).h - e.projs.get(x.id).h);
       for (const p of mine) {
         g.put(r, 0, `  ${e.name}`, TD({ c: "#94a3b8" })); g.put(r, 1, e.role, TD({ c: "#94a3b8" }));
-        g.put(r, 2, pName(p), TD({ c: LINK })); links.push([r, 2, p.sheet]);
+        g.put(r, 2, e.level, TD({ c: "#94a3b8" })); g.put(r, 3, pName(p), TD({ c: LINK })); links.push([r, 3, p.sheet]);
         numCells(g, r, C0, d, e.projs.get(p.id), LINE); lv.push([r, 2]); r++;
       }
     }
   }
-  g.put(r, 0, "Tổng cộng", st(SUM)); g.put(r, 1, "", st(SUM)); g.put(r, 2, "", st(SUM)); numCells(g, r, C0, d, d.total, SUM);
-  const ws = toSheet(X, g, [26, 24, 44, ...nh.map(() => 10)]);
+  g.put(r, 0, "Tổng cộng", st(SUM)); g.put(r, 1, "", st(SUM)); g.put(r, 2, "", st(SUM)); g.put(r, 3, "", st(SUM)); numCells(g, r, C0, d, d.total, SUM);
+  const ws = toSheet(X, g, [26, 24, 14, 44, ...nh.map((h) => (/^Chi phí/.test(h) ? 18 : 10))]);
   links.forEach(([y, c, s]) => link(ws, X, y, c, s));
   lv.forEach(([y, n]) => { Object.assign(ws["!rows"][y], n === 2 ? { level: 2, hidden: true } : { level: 1 }); });
-  return { ws, freeze: [4, 3], fold: lv.filter(([, n]) => n === 1).map(([y]) => y + 1) };
+  return { ws, freeze: [4, 4], fold: lv.filter(([, n]) => n === 1).map(([y]) => y + 1) };
 }
 
-/* sheet "Dữ liệu": một dòng = dự án (hạng) × nhân sự × kỳ; cả hai lề lẫn ma trận của Tổng hợp cộng từ đây */
+/* sheet "Dữ liệu": một dòng = dự án (hạng) × nhân sự × kỳ × cấp bậc (v13.89); cả hai lề lẫn ma trận của Tổng hợp cộng từ đây */
 function dataSheet(X, d) {
   const g = makeGrid();
-  ["Hạng dự án", "Dự án", "Nhân sự", "Vai trò", "Kỳ", "Giờ"].forEach((h, i) => g.put(0, i, h, TH(i === 0 || i === 5 ? "right" : "left")));
+  const HD = ["Hạng dự án", "Dự án", "Nhân sự", "Vai trò", "Kỳ", "Giờ", "Cấp bậc", "Trong đó tăng ca", ...(d.showCost ? ["Chi phí (đ)"] : [])];   // cột A–F là nguồn công thức của Tổng hợp, không đổi chỗ
+  HD.forEach((h, i) => g.put(0, i, h, TH([0, 5, 7, 8].includes(i) ? "right" : "left")));
   let r = 1; const L = TD(), R = TD({ h: "right" });
-  d.projs.forEach((p, i) => d.cols.forEach((e) => (p.people.get(e.id)?.p || []).forEach((v, k) => {
-    if (!v) return;
-    g.put(r, 0, i + 1, R, NUM); g.put(r, 1, pName(p), L); g.put(r, 2, e.uname, L); g.put(r, 3, e.role, L); g.put(r, 4, d.per.labels[k], L); g.put(r, 5, r2(v), R, NUM); r++;
+  d.projs.forEach((p, i) => d.cols.forEach((e) => [...(p.people.get(e.id)?.lv.values() || [])].sort((a, b) => a.k - b.k).forEach((v) => {
+    g.put(r, 0, i + 1, R, NUM); g.put(r, 1, pName(p), L); g.put(r, 2, e.uname, L); g.put(r, 3, e.role, L); g.put(r, 4, d.per.labels[v.k], L); g.put(r, 5, r2(v.h), R, NUM); g.put(r, 6, v.level || "Chưa có cấp", L); g.put(r, 7, v.ot ? r2(v.ot) : "", R, NUM);
+    if (d.showCost) g.put(r, 8, v.cost == null ? "" : Math.round(v.cost), R, "#,##0");
+    r++;
   })));
-  ["Danh sách kỳ", "Toàn bộ", ...d.per.labels].forEach((x, i) => g.put(i, 7, x, i ? L : TH()));   // nguồn của ô chọn kỳ
-  const ws = toSheet(X, g, [12, 48, 28, 26, 14, 10, 3, 14]);
-  ws["!autofilter"] = { ref: `A1:F${r}` };
+  ["Danh sách kỳ", "Toàn bộ", ...d.per.labels].forEach((x, i) => g.put(i, 10, x, i ? L : TH()));   // nguồn của ô chọn kỳ
+  const ws = toSheet(X, g, [12, 48, 28, 26, 14, 10, 14, 16, 16, 3, 14]);
+  ws["!autofilter"] = { ref: `A1:${d.showCost ? "I" : "H"}${r}` };
   return { ws, freeze: [1, 0], rows: r };
 }
 
@@ -213,43 +223,23 @@ function matrixSheet(X, d, note, nData) {
   const cf = scale(R0, C0, last, ce, "7C9BD1") + (real < P ? scale(R0 + real, C0, T - 1, ce, "B4BAC4") : "")
     + scale(R0, CK, last, CK + K - 1, "7FBFA6") + (real < P ? scale(R0 + real, CK, T - 1, CK + K - 1, "B4BAC4") : "") + scale(B0, C0, B0 + K - 1, ce, "7FBFA6")
     + `<conditionalFormatting sqref="${A(R0, CT)}:${A(T - 1, CT)}"><cfRule type="dataBar" priority="${++pr}"><dataBar><cfvo type="num" val="0"/><cfvo type="max"/><color rgb="FFAFC1E4"/></dataBar></cfRule></conditionalFormatting>`;
-  const dv = `<dataValidations count="1"><dataValidation type="list" allowBlank="0" showErrorMessage="1" errorTitle="Kỳ không có" error="Chọn một mục trong danh sách." sqref="C3"><formula1>'${S_DATA}'!$H$2:$H$${K + 2}</formula1></dataValidation></dataValidations>`;
+  const dv = `<dataValidations count="1"><dataValidation type="list" allowBlank="0" showErrorMessage="1" errorTitle="Kỳ không có" error="Chọn một mục trong danh sách." sqref="C3"><formula1>'${S_DATA}'!$K$2:$K$${K + 2}</formula1></dataValidation></dataValidations>`;
   return { ws, freeze: [R0, 2], extra: cf + dv };
 }
 
-/* ẩn đường lưới, cố định dòng / cột đầu, in A4 ngang vừa bề ngang */
-const colName = (c) => { let s = ""; for (c += 1; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + ((c - 1) % 26)) + s; return s; };
-function patch(xml, { freeze: [fr, fc], extra = "", fold = null, print = null }) {
-  const view = `<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane${fc ? ` xSplit="${fc}"` : ""} ySplit="${fr}" topLeftCell="${colName(fc)}${fr + 1}" activePane="${fc ? "bottomRight" : "bottomLeft"}" state="frozen"/><selection pane="${fc ? "bottomRight" : "bottomLeft"}"/></sheetView></sheetViews>`;
-  let x = xml.replace(/<sheetViews>[\s\S]*?<\/sheetViews>/, view);
-  /* fold: các dòng nhân sự đang thu gọn (dòng cộng nằm TRÊN chi tiết) */
-  if (!/<sheetPr[\s>/]/.test(x)) x = x.replace(/(<worksheet[^>]*>)/, `$1<sheetPr>${fold ? '<outlinePr summaryBelow="0"/>' : ""}${print ? "" : '<pageSetUpPr fitToPage="1"/>'}</sheetPr>`);
-  if (fold) {
-    const on = new Set(fold.map(String));
-    x = x.replace(/<row r="(\d+)"/g, (t, n) => (on.has(n) ? `${t} collapsed="1"` : t));
-    x = x.replace(/<sheetFormatPr[^>]*\/>/, '<sheetFormatPr defaultRowHeight="15" outlineLevelRow="2"/>');
-  }
-  if (extra) x = x.replace(/<hyperlinks>|<pageMargins/, (t) => extra + t);   // thứ tự XML: định dạng có điều kiện · danh sách chọn · link · lề
-  /* print: tỉ lệ + ngắt trang giữa các khối (Excel bỏ qua ngắt trang nếu bật Fit to) + chân trang như báo cáo; không có thì vừa bề ngang A4 */
-  const esc = (t) => String(t).replace(/&/g, "&amp;&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const page = print ? `<pageSetup paperSize="9" orientation="landscape" scale="${print.scale}"/><headerFooter><oddFooter>&amp;L&amp;8 ${esc(print.footer)}&amp;R&amp;8 Trang &amp;P / &amp;N</oddFooter></headerFooter><rowBreaks count="${print.breaks.length}" manualBreakCount="${print.breaks.length}">${print.breaks.map((y) => `<brk id="${y}" max="16383" man="1"/>`).join("")}</rowBreaks>`
-    : '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>';
-  return x.replace(/(<pageMargins[^>]*\/>)/, (t) => t + page);
-}
-
 /* ─── xuất ────────────────────────────────────────────────────────────────── */
-export async function hoursWorkbook({ cfg, rows, ym = null, onlyListed = false, plan = null, y0 = 0, nY = 0, unsent = [], revs = null, me = "", now = new Date() }) {
-  const d = buildHours({ cfg, rows, onlyListed });
+export async function hoursWorkbook({ cfg, rows, ym = null, onlyListed = false, plan = null, y0 = 0, nY = 0, unsent = [], revs = null, rates = null, me = "", now = new Date() }) {
+  const d = buildHours({ cfg, rows, onlyListed, rates });
   if (!d.months.length) return null;
   const X = await loadLib(), wb = X.utils.book_new();
   const span = d.months.length > 1 ? `${mLabel(d.months[0])} – ${mLabel(d.months[d.months.length - 1])}` : mLabel(d.months[0]);
   const note = `${span} · ${r2(d.total.h)} h đã gửi · ${d.people.length} nhân sự · ${d.projs.filter((p) => p.id !== OUT).length} dự án · xuất ngày ${now.toLocaleDateString("vi-VN")}`;
-  const ctx = { cfg, plan, y0, nY, unsent, revs, me, onlyListed, std: weeklyTarget(cfg.hours) || 44, ym, now, span };
+  const ctx = { cfg, plan, y0, nY, unsent, revs, rates, me, onlyListed, std: weeklyTarget(cfg.hours) || 44, ym, now, span };
   const data = dataSheet(X, d);
   const sheets = [[S_SUM, matrixSheet(X, d, note, data.rows)], [S_EMP, empSheet(X, d, note)], ...d.projs.map((p) => [p.sheet, p.id === OUT ? outSheet(X, d, p, ctx, S_SUM) : projSheet(X, p, ctx, S_SUM)]), [S_DATA, data]];
   sheets.forEach(([n, s]) => X.utils.book_append_sheet(wb, s.ws, n));
   const files = unzipSync(new Uint8Array(X.write(wb, { bookType: "xlsx", type: "array", compression: true })));
-  sheets.forEach(([, s], i) => { const k = `xl/worksheets/sheet${i + 1}.xml`; files[k] = strToU8(patch(strFromU8(files[k]), s)); });
+  sheets.forEach(([, s], i) => { const k = `xl/worksheets/sheet${i + 1}.xml`; files[k] = strToU8(patchSheet(strFromU8(files[k]), s)); });
   let nc = 0;
   sheets.forEach(([, s], i) => { if (s.charts) nc = attachCharts(files, i + 1, nc, s.charts, s.ext, strToU8, strFromU8); });
   const name = `ARTIUS_cham-cong_${ym || `toan-bo_${d.months[0]}_den_${d.months[d.months.length - 1]}`}.xlsx`;
@@ -277,7 +267,8 @@ export async function downloadHours({ cfg, ym, onlyListed }) {
   }
   /* như báo cáo dự án: giờ đã chấm chưa gửi (chỉ để ghi chú "chưa tính") và lịch sử đổi hạn; đọc lỗi thì bỏ qua, file vẫn ra */
   const [unsent, revs] = rows.length && !ym && !onlyListed ? await Promise.all([fetchUnsent().catch(() => []), loadDeadlineRevs().catch(() => null)]) : [[], null];
-  const w = await hoursWorkbook({ cfg, ym, onlyListed, rows, plan, y0, nY, unsent, revs, me });
+  const rates = rows.length && !onlyListed ? await loadRates() : null;   // trưởng phòng không thấy đơn giá / chi phí
+  const w = await hoursWorkbook({ cfg, rates, ym, onlyListed, rows, plan, y0, nY, unsent, revs, me });
   if (!w) return null;
   const url = URL.createObjectURL(new Blob([w.bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
   const a = document.createElement("a"); a.href = url; a.download = w.name;

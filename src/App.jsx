@@ -1,6 +1,14 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.88
+   ARTIUS — Quản lý giờ công theo dự án · v13.89
+   Mới ở v13.89 — CẤP BẬC & CHI PHÍ NHÂN CÔNG TRỰC TIẾP TRONG BÁO CÁO ("chỉ Admin thấy tab Tài khoản" dời sang v13.90).
+     · PDF, Excel dự án, sheet dự án của Excel chấm công: cấp bậc cạnh tên (mục 8, 10) + mục 11 mới (trang 4): cấp › nhân sự, giờ thường,
+       tăng ca, giờ quy đổi, đơn giá, thành tiền. Excel chấm công: cột Cấp bậc ở "Chi tiết nhân sự" và "Dữ liệu", thêm cột chi phí khi đã có đơn giá.
+     · Luật tính ở MỘT chỗ core/cost.js: cấp tại ngày chấm (artius_hours.cap_bac) × đơn giá có hiệu lực ngày đó; tăng ca nhân hệ số khung / CN / lễ.
+       Chưa có cấp hoặc chưa có đơn giá thì để trống và ghi số giờ chưa tính. Chưa gồm giờ quản lý chung, BOD, phòng phụ trợ, phí chung.
+       Tiền chỉ Admin / BOD thấy; trưởng phòng chỉ có giờ và cấp. Không đổi database.
+     · Excel dự án (Dashboard) dựng bằng sheet dự án của Excel chấm công nên có biểu đồ (report/reportBook.js); bỏ bản dựng riêng ở reportXlsx.js.
+     · Tên file báo cáo một giai đoạn có thêm mã giai đoạn; nhãn "(có định mức %)" chỉ hiện khi giai đoạn đó có định mức.
    Mới ở v13.88 — EXCEL CHẤM CÔNG: SHEET DỰ ÁN = BÁO CÁO DỰ ÁN CỦA DASHBOARD ("chỉ Admin thấy tab Tài khoản" dời sang v13.89).
      · Mỗi sheet dự án đúng cấu trúc báo cáo PDF / Excel (đầu trang, 4 ô chỉ số, mục 1–10), số liệu từ chính report/reportData.buildReport;
        thêm biểu đồ Excel thật ở mục 1 và 7, thanh màu là data bar. In A4 ngang, 3 trang mỗi dự án. Bỏ phần liệt kê từng ngày.

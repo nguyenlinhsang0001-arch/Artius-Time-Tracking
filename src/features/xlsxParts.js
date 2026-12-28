@@ -77,3 +77,23 @@ export function attachCharts(files, i, k0, charts, ext, toU8, fromU8) {
   files[sk] = toU8(x.replace("</worksheet>", `${charts.length ? '<drawing r:id="rId1"/>' : ""}${ext || ""}</worksheet>`));
   return k0 + charts.length;
 }
+
+/* ẩn đường lưới, cố định dòng / cột đầu, in A4 ngang vừa bề ngang */
+const colName = (c) => { let s = ""; for (c += 1; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + ((c - 1) % 26)) + s; return s; };
+export function patchSheet(xml, { freeze: [fr, fc], extra = "", fold = null, print = null }) {
+  const view = `<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane${fc ? ` xSplit="${fc}"` : ""} ySplit="${fr}" topLeftCell="${colName(fc)}${fr + 1}" activePane="${fc ? "bottomRight" : "bottomLeft"}" state="frozen"/><selection pane="${fc ? "bottomRight" : "bottomLeft"}"/></sheetView></sheetViews>`;
+  let x = xml.replace(/<sheetViews>[\s\S]*?<\/sheetViews>/, view);
+  /* fold: các dòng nhân sự đang thu gọn (dòng cộng nằm TRÊN chi tiết) */
+  if (!/<sheetPr[\s>/]/.test(x)) x = x.replace(/(<worksheet[^>]*>)/, `$1<sheetPr>${fold ? '<outlinePr summaryBelow="0"/>' : ""}${print ? "" : '<pageSetUpPr fitToPage="1"/>'}</sheetPr>`);
+  if (fold) {
+    const on = new Set(fold.map(String));
+    x = x.replace(/<row r="(\d+)"/g, (t, n) => (on.has(n) ? `${t} collapsed="1"` : t));
+    x = x.replace(/<sheetFormatPr[^>]*\/>/, '<sheetFormatPr defaultRowHeight="15" outlineLevelRow="2"/>');
+  }
+  if (extra) x = x.replace(/<hyperlinks>|<pageMargins/, (t) => extra + t);   // thứ tự XML: định dạng có điều kiện · danh sách chọn · link · lề
+  /* print: tỉ lệ + ngắt trang giữa các khối (Excel bỏ qua ngắt trang nếu bật Fit to) + chân trang như báo cáo; không có thì vừa bề ngang A4 */
+  const esc = (t) => String(t).replace(/&/g, "&amp;&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const page = print ? `<pageSetup paperSize="9" orientation="landscape" scale="${print.scale}"/><headerFooter><oddFooter>&amp;L&amp;8 ${esc(print.footer)}&amp;R&amp;8 Trang &amp;P / &amp;N</oddFooter></headerFooter><rowBreaks count="${print.breaks.length}" manualBreakCount="${print.breaks.length}">${print.breaks.map((y) => `<brk id="${y}" max="16383" man="1"/>`).join("")}</rowBreaks>`
+    : '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>';
+  return x.replace(/(<pageMargins[^>]*\/>)/, (t) => t + page);
+}

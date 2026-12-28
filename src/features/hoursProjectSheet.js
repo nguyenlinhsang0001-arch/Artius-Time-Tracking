@@ -1,16 +1,17 @@
 /* ARTIUS TIME v13.88 — SHEET MỘT DỰ ÁN trong file dữ liệu chấm công = đúng cấu trúc BÁO CÁO DỰ ÁN xuất từ Dashboard (report/reportHtml, reportXlsx):
      khối 1  đầu trang · 4 ô chỉ số · 1 Giờ theo tuần · 2 Nhận định · 3 Lịch sử đổi hạn (nếu có) | Giai đoạn · Phòng ban & bộ phận · Tác vụ theo nhóm
-     khối 2  7 Giờ theo kỳ · 8 Nhân sự theo kỳ        khối 3  9 Tác vụ × nhân sự · 10 Tăng ca        (in A4 ngang, mỗi khối một trang)
-   Số liệu tính bằng chính report/reportData.buildReport nên khớp báo cáo. Khác file Excel của Dashboard: có biểu đồ thật ở mục 1 và 7, thanh màu là data bar,
+     khối 2  7 Giờ theo kỳ · 8 Nhân sự theo kỳ        khối 3  9 Tác vụ × nhân sự · 10 Tăng ca        khối 5  11 Cấp bậc & chi phí (v13.89)   (in A4 ngang, mỗi khối một trang; tăng ca chung trang với mục 9)
+   Số liệu tính bằng chính report/reportData.buildReport nên khớp báo cáo. Từ v13.89 file Excel của nút ở Dashboard cũng dựng bằng sheet này (report/reportBook.js): có biểu đồ thật ở mục 1 và 7, thanh màu là data bar,
    các bảng trải hết bề ngang. Bản mẫu HTML đã duyệt ngày 23/12/2026.
    Thiếu giờ của cả dự án (m.limited): xuất MỘT THÁNG hoặc tài khoản TRƯỞNG PHÒNG → bỏ giờ dự kiến, hạn, dự báo, lịch sử đổi hạn.
      · Một tháng: tuần đầu / cuối chỉ tính phần ngày trong tháng, kế hoạch chia theo giờ chuẩn của các ngày đó. · Trưởng phòng: không so với kế hoạch cả dự án. */
 import { addDays, fmt, mondayOf, parseD } from "../core/date.jsx";
 import { parentRole, roleParentMap } from "../core/domain.jsx";
+import { costNotes, costOrNull, rateText } from "../core/cost.js";
 import { ddmmyyyy } from "../core/schedule.js";
 import { planHoursOfWeek } from "./planning/planCalc.js";
 import { buildReport, burnSum, burnTeams } from "./report/reportData.js";
-import { burnListTitle, burnTitle, insights, otLevel, prepareReport, shortNames, statusOf } from "./report/reportHtml.js";
+import { burnListTitle, burnTitle, costTitle, insights, otLevel, planName, prepareReport, shortNames, statusOf } from "./report/reportHtml.js";
 import { RSPAN, TD, TH, WA, WB, WN, header, makeGrid, printScale, st, stack, title, toSheet } from "./report/reportXlsx.js";
 import { LINK, NUM, chartXml, dataBars, lineChartXml, link, pName, rangeRef } from "./xlsxParts.js";
 
@@ -207,7 +208,7 @@ function block2(m) {
   r += RW;
   g.put(r, 0, "Giờ lũy kế", TH()); L.forEach((w, i) => g.put(r, 1 + i, w, TH("center"))); g.put(r, C.fc, b.fc ? `Hạn ${ddmm(b.fc.day)}` : "", TH("center")); r++;
   g.put(r, 0, "Thực tế", TD({ sz: 8 })); b.act.forEach((v, i) => g.put(r, 1 + i, r1(v), TD({ b: true, h: "center" }), NUM)); g.put(r, C.fc, "", TD()); r++;
-  if (b.plan) { g.put(r, 0, "Kế hoạch", TD({ sz: 8, c: "#6b7f99" })); b.plan.forEach((v, i) => g.put(r, 1 + i, r1(v), TD({ h: "center", c: "#6b7f99" }), NUM)); g.put(r, C.fc, "", TD()); r++; }
+  if (b.plan) { g.put(r, 0, planName(m), TD({ sz: 8, c: "#6b7f99" })); b.plan.forEach((v, i) => g.put(r, 1 + i, r1(v), TD({ h: "center", c: "#6b7f99" }), NUM)); g.put(r, C.fc, "", TD()); r++; }
   r++;
   r = title(g, r, 0, W, "8", `Nhân sự theo ${U}`);
   g.put(r, 0, "", TH());
@@ -233,7 +234,7 @@ function block2(m) {
       g.put(r, C.pt, "", st(TS));
       r++;
       for (const p of t.mem) {
-        g.put(r, 0, `   ${p.name}`, TD({ b: false }));
+        g.put(r, 0, `   ${p.name}${p.level ? ` · ${p.level}` : ""}`, TD({ b: false }));
         p.per.forEach((v, i) => {
           const a = v ? 0.08 + 0.82 * Math.min(1, v / vmax) : 0;
           g.put(r, 1 + i, v ? r1(v) : "·", st({ h: "center", bw: 1, bg: v ? tintOf(c, 0.12 + 0.83 * Math.min(1, v / vmax)) : null, c: !v ? "#cbd5e1" : 0.12 + 0.83 * Math.min(1, v / vmax) > 0.5 ? "#ffffff" : "#0f172a" }), v ? NUM : undefined);
@@ -329,7 +330,7 @@ function block4(m) {
   let r = title(g, 0, 0, W, "10", `Tăng ca · ${r1(m.ot)} h (${Math.round((m.ot / m.total) * 100)}%)`);
   ["Nhân sự", "Bộ phận", "Tác vụ", ...m.bands.map((b, i) => `OT${i + 1} (${b.label})`), "Tổng"].forEach((h, i) => g.put(r, i, h, TH(i > 2 ? "right" : "left"))); r++;
   for (const p of m.otPeople) p.rows.forEach((o, j) => {
-    g.put(r, 0, j ? "" : p.name, TD({ b: true })); g.put(r, 1, j ? "" : p.team, TD()); g.put(r, 2, o.name, TD());
+    g.put(r, 0, j ? "" : `${p.name}${p.level ? ` · ${p.level}` : ""}`, TD({ b: true })); g.put(r, 1, j ? "" : p.team, TD()); g.put(r, 2, o.name, TD());
     m.bands.forEach((b, i) => g.put(r, 3 + i, o.b[b.k] ? r1(o.b[b.k]) : "—", TD({ h: "right" }), NUM)); g.put(r, W, r1(o.h), TD({ h: "right", b: true }), NUM); r++;
   });
   const sum = st({ b: true, bt: ["medium", "#1b2a49"], h: "right" });
@@ -337,6 +338,29 @@ function block4(m) {
   m.bands.forEach((b, i) => g.put(r, 3 + i, r1(m.otByTask.reduce((a, o) => a + (o.b[b.k] || 0), 0)), sum, NUM)); g.put(r, W, r1(m.ot), sum, NUM);
   const k = Math.max(2, Math.min(4, Math.floor(10 / (B + 1))));
   return { g, spans: [2, 2, Math.max(4, total(m) - 4 - k * (B + 1)), ...Array(B + 1).fill(k)] };
+}
+
+/* ─── khối 5: mục 11 giờ + chi phí nhân công trực tiếp theo cấp bậc › nhân sự (số liệu: core/cost.js, cùng bảng với PDF) ─── */
+const VND = "#,##0";
+function block5(m) {
+  const g = makeGrid(), c = m.cost, S = c.sum, H = ["Giờ thường", "Tăng ca", "T.ca quy đổi", "Tổng giờ", "% giờ", ...(c.show ? ["Đơn giá (đ/h)", "Tiền giờ thường", "Tiền tăng ca", "Thành tiền (đ)", "% tiền"] : [])], W = 1 + H.length;
+  let r = title(g, 0, 0, W, "11", costTitle(m));
+  ["Cấp bậc › Nhân sự", "Vai trò", ...H].forEach((h, i) => g.put(r, i, h, TH(i > 1 ? "right" : "left"))); r++;
+  const line = (name, role, o, s, tot) => {
+    const R = st({ ...s, h: "right" }), hr = (v) => (v ? r1(v) : "—"), vnd = (v) => (v ? Math.round(v) : "—");
+    g.put(r, 0, name, st(s)); g.put(r, 1, role, st(s));
+    [[hr(o.n), NUM], [hr(o.ot), NUM], [hr(o.w), NUM], [r1(o.h), NUM], [o.h / (S.h || 1), PCT],
+      ...(c.show ? [[tot ? "" : o.rates.length === 1 ? o.rates[0] : rateText(o), VND], [vnd(o.nCost), VND], [vnd(o.oCost), VND], [costOrNull(o) == null ? "—" : Math.round(o.cost), VND], [o.rates.length ? o.cost / (S.cost || 1) : "—", PCT]] : [])]
+      .forEach(([v, z], i) => g.put(r, 2 + i, v, R, z));
+    r++;
+  };
+  for (const L of c.list) {
+    line(`${L.name} · ${L.mem.length} người`, L.role, L, { bg: "#f1f5f9", b: true, bt: ["thin", "#cbd5e1"] });
+    for (const p of L.mem) line(`   ${p.name}`, p.role, p, { bb: ["thin", "#f1f5f9"] });
+  }
+  line("Tổng", "", S, { b: true, bt: ["medium", "#1b2a49"] }, true);
+  for (const t of costNotes(c, r1)) { g.box(r, 0, r, W, t, NOTE); r++; }
+  return { g, spans: [2, Math.max(3, total(m) - 2 - 2 * H.length - (c.show ? 1 : 0)), ...H.map((h) => (/^Đơn giá/.test(h) ? 3 : 2))] };
 }
 
 /* ─── số liệu ─────────────────────────────────────────────────────────────── */
@@ -366,17 +390,21 @@ function modelOf(p, ctx) {
   const limited = ctx.ym ? `Tháng ${ctx.ym.slice(5)}/${ctx.ym.slice(0, 4)}` : ctx.onlyListed ? "nhân sự trong phòng" : "";
   const base = p.proj || { id: p.id, code: p.code, name: p.name }, project = limited ? { ...base, budgets: {}, deadlines: {} } : base;
   const m = buildReport({ cfg: ctx.cfg, project, me: ctx.me, now: ctx.now,
-    src: { sent: p.rows, unsent: ctx.unsent.filter((x) => x.project_id === p.id), plan: limited ? null : ctx.plan, y0: ctx.y0, y1: ctx.y0 + ctx.nY - 1, std: ctx.std, revs: limited ? null : ctx.revs?.filter((x) => x.projectId === p.id) || null } });
+    src: { sent: p.rows, unsent: ctx.unsent.filter((x) => x.project_id === p.id), plan: limited ? null : ctx.plan, y0: ctx.y0, y1: ctx.y0 + ctx.nY - 1, std: ctx.std, rates: ctx.rates ?? null, revs: limited ? null : ctx.revs?.filter((x) => x.projectId === p.id) || null } });
   if (limited) { m.limited = limited; m.ym = ctx.ym; m.focus = null; if (ctx.ym && !ctx.onlyListed) monthWeeks(m, { ...ctx, rows: p.rows }); }
   return prepareReport(m);
 }
 
 /* ─── sheet ───────────────────────────────────────────────────────────────── */
-export function projSheet(X, p, ctx, backTo) {
-  const m = modelOf(p, ctx), S = stack([block1(m), block2(m), block3(m), ...(m.ot ? [block4(m)] : [])]), G = S.G, A = (r, c) => X.utils.encode_cell({ r, c });
-  G.put(4, 0, `← ${backTo}`, st({ c: LINK }));
+export const projSheet = (X, p, ctx, backTo) => reportSheet(X, modelOf(p, ctx), { sheet: p.sheet, footer: pName(p), backTo });
+
+/* m = số liệu báo cáo (buildReport + prepareReport). backTo: tên sheet của link "← …", bỏ trống thì không có link (file Excel của Dashboard) */
+export function reportSheet(X, m, { sheet, footer, backTo = "" }) {
+  const S = stack([block1(m), block2(m), block3(m), ...(m.ot ? [block4(m)] : []), block5(m)]), G = S.G, A = (r, c) => X.utils.encode_cell({ r, c });
+  const pages = [...S.starts.slice(0, 3), S.starts[S.starts.length - 1]];   // mỗi trang in bắt đầu ở: khối 1 · 2 · 3 (kèm tăng ca) · 5
+  if (backTo) G.put(4, 0, `← ${backTo}`, st({ c: LINK }));
   /* biểu đồ */
-  const px = S.widths.map((w) => w * 7 + 5), wOf = (a, b) => px.slice(a, b + 1).reduce((x, y) => x + y, 0), ref = (r, a, b) => rangeRef(p.sheet, `${A(r, a)}:${A(r, b)}`);
+  const px = S.widths.map((w) => w * 7 + 5), wOf = (a, b) => px.slice(a, b + 1).reduce((x, y) => x + y, 0), ref = (r, a, b) => rangeRef(sheet, `${A(r, a)}:${A(r, b)}`);
   const charts = G.charts.map((c) => {
     const left = wOf(0, 1) / wOf(c.c0, c.c1), at = { from: [c.r, c.c0], to: [c.r + c.rows, c.c1 + 1] };
     if (c.kind === "weeks") {
@@ -388,7 +416,7 @@ export function projSheet(X, p, ctx, backTo) {
     let d = 0; const back = (vals) => { vals.forEach((v, i) => { if (v != null) G.put(c.r + d, 2 + i, v, W, typeof v === "number" ? NUM : undefined); }); return { f: ref(c.r + d++, 2, 1 + N), vals }; };
     const act = b.act.map(r1), lines = [], cats = back(b.fc ? [...L, `Hạn ${ddmm(b.fc.day)}`] : L);
     if (b.budget) lines.push({ name: "Giờ dự kiến", ...back(Array(N).fill(r1(b.budget))), rgb: "#6b5b3e", dash: "dash", w: 1.25 });
-    if (b.plan) lines.push({ name: "Kế hoạch", ...back([...b.plan.map(r1), ...pad]), rgb: "#8a94a6", marker: n === 1 });
+    if (b.plan) lines.push({ name: planName(m), ...back([...b.plan.map(r1), ...pad]), rgb: "#8a94a6", marker: n === 1 });
     if (b.fc) lines.push({ name: "Dự báo tới hạn", ...back([...Array(n - 1).fill(null), act[n - 1], Math.round(b.fc.h)]), rgb: "#2f4b7c", dash: "sysDot", w: 2, marker: true, labels: "t", hide: [n - 1], fmt: "&quot;~&quot;General" });
     lines.push({ name: "Thực tế", ...back([...act, ...pad]), rgb: "#2f4b7c", w: 2.25, marker: true });
     /* không có hạn: biểu đồ dừng ở cột kỳ cuối để điểm vẫn thẳng hàng */
@@ -404,6 +432,6 @@ export function projSheet(X, p, ctx, backTo) {
   }
   const { cf, ext } = dataBars([...byCol].map(([col, q]) => [q.join(" "), col]));
   const ws = toSheet(X, G, S.widths);
-  link(ws, X, 4, 0, backTo);
-  return { ws, freeze: [3, 0], extra: cf, ext, charts, print: { scale: printScale({ ...S, starts: S.starts.slice(0, 3) }), breaks: S.starts.slice(1, 3), footer: pName(p) }, total: m.total };
+  if (backTo) link(ws, X, 4, 0, backTo);
+  return { ws, freeze: [3, 0], extra: cf, ext, charts, print: { scale: printScale({ ...S, starts: pages }), breaks: pages.slice(1), footer }, total: m.total };
 }
