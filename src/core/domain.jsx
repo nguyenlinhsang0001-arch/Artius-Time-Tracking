@@ -389,4 +389,7 @@ export const withLevelHistory = (e, hist) => {
   const cur = out[out.length - 1].level;
   return out.length === 1 && !out[0].from ? { ...rest, level: cur } : { ...rest, level: cur, levelHistory: out };
 };
+/* đổi mã cấp / bỏ cấp trên hồ sơ một người, gồm cả lịch sử: to = "" → các khoảng giữ cấp đó thành "chưa có cấp" */
+export const replaceLevel = (e, from, to) => (levelHistoryOf(e).some((h) => h.level === from)
+  ? withLevelHistory(e, levelHistoryOf(e).map((h) => (h.level === from ? { ...h, level: to } : h))) : e);
 export const changeLevel = (e, level, from) => withLevelHistory(e, [...levelHistoryOf(e), { level, from }]);

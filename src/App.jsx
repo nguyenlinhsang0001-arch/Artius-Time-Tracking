@@ -9,6 +9,9 @@
      · Mục 7 của báo cáo (PDF, Excel của Dashboard, sheet dự án): cột chồng giờ theo bộ phận → GIỜ LŨY KẾ thực tế so với kế hoạch và giờ dự kiến,
        dự báo tới hạn theo nhịp 4 tuần, chênh theo từng bộ phận (gồm bộ phận có kế hoạch mà chưa ai chấm). Số liệu: reportData.burn.
      · Mục Phòng ban & bộ phận bỏ cột K.hoạch / Chênh (trùng mục 7); mục 7 ghi đủ Thực tế · K.hoạch · Chênh và dòng Tổng = ô "So với kế hoạch".
+     · Cấp bậc năng lực & đơn giá (LevelBoard): cả hai dạng xem đều đổi được mã cấp (mô tả, hồ sơ, lịch sử, đơn giá đổi theo) và xoá được cấp;
+       cấp đang có người giữ thì chọn chuyển họ sang cấp khác / chưa có cấp (domain.replaceLevel). Sửa được từng mức đơn giá; xoá và ghi đè
+       mức trùng ngày đều hỏi lại; mức đầu tiên mặc định "Từ đầu" (levelRates.RATE_START) để giờ đã chấm trước đó cũng có giá.
    Mới ở v13.87 — MA TRẬN TỔNG HỢP giờ công trong một màn hình.
      · Bảng công › Tổng hợp (cạnh Tuần / Tháng): dự án × nhân sự ở giữa, theo kỳ ở lề phải (từng dự án) và lề dưới (từng người).
        Bấm kỳ / tên người / tên dự án / một ô → cả bảng lọc theo, dòng trên cùng ghi số giờ chính xác.

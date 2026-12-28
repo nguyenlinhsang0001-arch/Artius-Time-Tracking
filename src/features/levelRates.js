@@ -22,6 +22,8 @@ export const delRate = async (id) => {
   const { error } = await supabase.rpc("artius_level_rate_del", { p_id: id });
   if (error) throw error;
 };
+/* "Từ đầu" = áp dụng cho mọi giờ đã chấm: lưu bằng một ngày trước khi app có dữ liệu */
+export const RATE_START = "2020-01-01";
 /* lịch sử của một cấp (cũ → mới) và đơn giá có hiệu lực tại ngày d */
 export const ratesOf = (rates, level) => (rates || []).filter((r) => r.level === level).sort((a, b) => a.valid_from.localeCompare(b.valid_from));
 export const rateOn = (rates, level, d) => { let r = null; for (const x of ratesOf(rates, level)) if (x.valid_from <= d) r = x; return r; };
