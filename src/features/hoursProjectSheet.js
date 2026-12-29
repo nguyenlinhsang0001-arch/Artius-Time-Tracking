@@ -8,7 +8,7 @@
 import { addDays, fmt, mondayOf, parseD } from "../core/date.jsx";
 import { parentRole, roleParentMap } from "../core/domain.jsx";
 import { costNotes, costOrNull, rateText } from "../core/cost.js";
-import { FULL_PARTS, fullNotes, ymText } from "../core/overhead.js";
+import { fullNotes, fullParts, ymText } from "../core/overhead.js";
 import { ddmmyyyy } from "../core/schedule.js";
 import { planHoursOfWeek } from "./planning/planCalc.js";
 import { buildReport, burnSum, burnTeams } from "./report/reportData.js";
@@ -366,15 +366,15 @@ function block5(m) {
 
 /* ─── khối 6: mục 12 chi phí đầy đủ theo tháng (số liệu: core/overhead.js) ─── */
 function block6(m) {
-  const g = makeGrid(), { list, sum } = m.full, H = ["Giờ dự án", "% giờ của tháng", ...FULL_PARTS.map(([, n]) => n), "Chi phí đầy đủ (đ)", "Đầy đủ / giờ (đ)"], W = H.length;
+  const g = makeGrid(), { list, sum } = m.full, FP = fullParts(sum), H = ["Giờ dự án", "% giờ của tháng", ...FP.map(([, n]) => n), "Chi phí đầy đủ (đ)", "Đầy đủ / giờ (đ)"], W = H.length;
   let r = title(g, 0, 0, W, "12", fullTitle(m));
   ["Tháng", ...H].forEach((h, i) => g.put(r, i, h, TH(i ? "right" : "left"))); r++;
   const line = (name, x, s, tot) => {
     const R = st({ ...s, h: "right" }); g.put(r, 0, name, st(s)); g.put(r, 1, r1(x.h), R, NUM); g.put(r, 2, tot ? "" : x.share, R, PCT1);
-    [...FULL_PARTS.map(([k]) => x[k]), x.t, x.t / (x.h || 1)].forEach((v, i) => g.put(r, 3 + i, Math.round(v), i === FULL_PARTS.length ? st({ ...s, h: "right", b: true }) : R, VND)); r++;
+    [...FP.map(([k]) => x[k]), x.t, x.t / (x.h || 1)].forEach((v, i) => g.put(r, 3 + i, Math.round(v), i === FP.length ? st({ ...s, h: "right", b: true }) : R, VND)); r++;
   };
   list.forEach((x) => line(ymText(x.ym), x, { bb: ["thin", "#f1f5f9"] })); line("Tổng", sum, { b: true, bt: ["medium", "#1b2a49"] }, true);
-  FULL_PARTS.forEach(([k], i) => g.put(r, 3 + i, sum[k] / (sum.t || 1), st({ h: "right", c: "#64748b" }), PCT)); g.put(r, 0, "Tỷ trọng", st({ c: "#64748b" })); r++;
+  FP.forEach(([k], i) => g.put(r, 3 + i, sum[k] / (sum.t || 1), st({ h: "right", c: "#64748b" }), PCT)); g.put(r, 0, "Tỷ trọng", st({ c: "#64748b" })); r++;
   for (const t of fullNotes(m.full)) { g.box(r, 0, r, W, t, NOTE); r++; }
   const k = Math.max(2, Math.floor((total(m) - 2) / W)), spans = [2, ...H.map(() => k)]; spans[W] = Math.max(2, total(m) - 2 - k * (W - 1));
   return { g, spans };
@@ -407,7 +407,7 @@ function modelOf(p, ctx) {
   const limited = ctx.ym ? `Tháng ${ctx.ym.slice(5)}/${ctx.ym.slice(0, 4)}` : ctx.onlyListed ? "nhân sự trong phòng" : "";
   const base = p.proj || { id: p.id, code: p.code, name: p.name }, project = limited ? { ...base, budgets: {}, deadlines: {} } : base;
   const m = buildReport({ cfg: ctx.cfg, project, me: ctx.me, now: ctx.now,
-    src: { sent: p.rows, unsent: ctx.unsent.filter((x) => x.project_id === p.id), plan: limited ? null : ctx.plan, y0: ctx.y0, y1: ctx.y0 + ctx.nY - 1, std: ctx.std, rates: ctx.rates ?? null, base: ctx.base ?? null, revs: limited ? null : ctx.revs?.filter((x) => x.projectId === p.id) || null } });
+    src: { sent: p.rows, unsent: ctx.unsent.filter((x) => x.project_id === p.id), plan: limited ? null : ctx.plan, y0: ctx.y0, y1: ctx.y0 + ctx.nY - 1, std: ctx.std, rates: ctx.rates ?? null, base: ctx.base ?? null, ym: ctx.ym || "", revs: limited ? null : ctx.revs?.filter((x) => x.projectId === p.id) || null } });
   if (limited) { m.limited = limited; m.ym = ctx.ym; m.focus = null; if (ctx.ym && !ctx.onlyListed) monthWeeks(m, { ...ctx, rows: p.rows }); }
   return prepareReport(m);
 }

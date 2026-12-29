@@ -1,7 +1,14 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.91
-   Mới ở v13.91 — PHÍ CHUNG LÀ PHẦN RIÊNG CỦA NHÓM THIẾT KẾ & DỰ ÁN ("chỉ Admin thấy tab Tài khoản" dời sang v13.92).
+   ARTIUS — Quản lý giờ công theo dự án · v13.92
+   Mới ở v13.92 — PHÍ CHUNG THEO NGUYÊN NHÂN PHÁT SINH + CHỐT THÁNG ("chỉ Admin thấy tab Tài khoản" dời sang v13.93).
+     · Dự án chỉ gánh phần phí chung ứng với giờ dự án ÷ tổng giờ công của nhóm; phần ứng với giờ ngoài dự án do công ty chịu.
+     · Tab Chi phí nhập từng khoản, 3 loại: chỗ ngồi & công cụ (theo giờ), quản lý & điều phối (theo giờ + giờ phối hợp), phí riêng của một dự án.
+       Tên khoản có chữ lương / thưởng / bảo hiểm thì nhắc tính trùng. Có đơn giá phí chung để báo giá (gồm phần công ty chịu).
+     · Chốt tháng: lưu nguyên số, sửa phí / đơn giá / gửi giờ trễ không đổi; mở chốt có ghi người mở. App tự kiểm dự án + công ty = tổng phí.
+     · Mục 12 báo cáo (PDF, Excel): tách cột theo loại phí, ghi tháng nào tạm tính. Luật tính: core/overhead.js.
+     · Database: supabase/v13_92_phi_chung_theo_loai.sql (2 bảng, 4 hàm). Chưa chạy thì app dùng mức cũ, tạm chia đôi, chỉ xem.
+   Mới ở v13.91 — PHÍ CHUNG LÀ PHẦN RIÊNG CỦA NHÓM THIẾT KẾ & DỰ ÁN .
      · Tab Chi phí bỏ ô "Tổng nhân sự trực tiếp"; phí chung tính đủ mỗi tháng, không nhân theo số người chấm công
        (tháng đầu dùng app và tháng đang chạy vẫn chỉ tính phần đã có dữ liệu). Đổi tên khoản này ở tab Chi phí, báo cáo PDF / Excel.
      · Không đổi database: cột artius_overhead.headcount không dùng nữa, luôn ghi 1.

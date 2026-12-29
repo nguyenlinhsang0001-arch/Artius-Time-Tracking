@@ -256,7 +256,7 @@ export function buildReport({ cfg, project, scope = null, src, me = "", now = ne
   /* mục 11: giờ và chi phí nhân công trực tiếp theo cấp bậc */
   const cost = levelCost({ cfg, rows, rates: src.rates ?? null, empById, taskById, pm });
   /* mục 12: chi phí đầy đủ — chỉ khi được xem tiền và đã nhập phí chung */
-  const full = src.base && cost.show && !cost.empty ? fullCost(byMonthOf(rows.filter((r) => !isOutside({ project_id: project.id, ...r })), costOfRow({ cfg, rates: src.rates, empById, taskById })), src.base) : null;
+  const full = src.base && cost.show && !cost.empty ? fullCost(project.id, src.base, { ym: src.ym || "", part: scope ? byMonthOf(rows.filter((r) => !isOutside({ project_id: project.id, ...r })), costOfRow({ cfg, rates: src.rates, empById, taskById })) : null }) : null;
 
   const unsent = (scope ? src.unsent.filter((r) => r.phase_id === scope) : src.unsent);
   const unsentH = unsent.reduce((a, r) => a + Number(r.gio), 0);

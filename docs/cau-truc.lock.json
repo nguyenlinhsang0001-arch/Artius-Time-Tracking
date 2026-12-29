@@ -1,6 +1,6 @@
 {
- "version": "v13.91",
- "prevVersion": "v13.90",
+ "version": "v13.92",
+ "prevVersion": "v13.91",
  "graph": {
   "nodes": {
    "hub": "ARTIUS TIME",
@@ -13,6 +13,8 @@
    "db_rev": "artius_plan_rev",
    "db_rate": "artius_level_rate",
    "db_overhead": "artius_overhead",
+   "db_ohitem": "artius_overhead_item",
+   "db_ohclose": "artius_overhead_close",
    "db_deadline": "artius_deadline_rev",
    "db_push": "artius_push · push_log",
    "db_meta": "artius_meta · artius_kv",
@@ -84,7 +86,8 @@
    "db_hours|db_config|read",
    "db_hours|db_ts|read",
    "db_hours|employees|read",
-   "db_overhead|db_accounts|read",
+   "db_ohclose|db_accounts|read",
+   "db_ohitem|db_accounts|read",
    "db_push|employees|ref",
    "db_rate|db_accounts|read",
    "db_snap|d_cmp|calc",
@@ -133,6 +136,8 @@
    "g_rls|db_config|rule",
    "g_rls|db_deadline|rule",
    "g_rls|db_meta|rule",
+   "g_rls|db_ohclose|rule",
+   "g_rls|db_ohitem|rule",
    "g_rls|db_overhead|rule",
    "g_rls|db_plan|rule",
    "g_rls|db_push|rule",
@@ -158,6 +163,8 @@
    "hub|db_config|store",
    "hub|db_deadline|store",
    "hub|db_meta|store",
+   "hub|db_ohclose|store",
+   "hub|db_ohitem|store",
    "hub|db_overhead|store",
    "hub|db_plan|store",
    "hub|db_push|store",
@@ -363,8 +370,11 @@
    "s_settings|db_config|read",
    "s_settings|db_config|write",
    "s_settings|db_hours|write",
+   "s_settings|db_ohclose|read",
+   "s_settings|db_ohclose|write",
+   "s_settings|db_ohitem|read",
+   "s_settings|db_ohitem|write",
    "s_settings|db_overhead|read",
-   "s_settings|db_overhead|write",
    "s_settings|db_push|read",
    "s_settings|db_rate|read",
    "s_settings|db_rate|write",
@@ -693,6 +703,33 @@
      "update": "chỉ server",
      "delete": "chỉ server"
     }
+   },
+   "artius_overhead_close": {
+    "cols": [
+     "closed_at",
+     "closed_by",
+     "closed_by_name",
+     "data",
+     "id",
+     "reopened_at",
+     "reopened_by_name",
+     "ym"
+    ],
+    "access": {
+     "select": "Admin · BOD",
+     "insert": "chỉ server",
+     "update": "chỉ server",
+     "delete": "chỉ server"
+    }
+   },
+   "artius_overhead_item": {
+    "cols": [],
+    "access": {
+     "select": "Admin · BOD",
+     "insert": "chỉ server",
+     "update": "chỉ server",
+     "delete": "chỉ server"
+    }
    }
   },
   "fns": {
@@ -935,6 +972,26 @@
     "args": "p_id bigint",
     "definer": true,
     "file": "supabase/v13_90_phi_chung.sql"
+   },
+   "artius_overhead_item_set": {
+    "args": "p_id bigint, p_kind text, p_name text, p_amount numeric, p_from_ym text, p_to_ym text, p_project_id text",
+    "definer": true,
+    "file": "supabase/v13_92_phi_chung_theo_loai.sql"
+   },
+   "artius_overhead_item_del": {
+    "args": "p_id bigint",
+    "definer": true,
+    "file": "supabase/v13_92_phi_chung_theo_loai.sql"
+   },
+   "artius_overhead_month_close": {
+    "args": "p_ym text, p_data jsonb",
+    "definer": true,
+    "file": "supabase/v13_92_phi_chung_theo_loai.sql"
+   },
+   "artius_overhead_month_reopen": {
+    "args": "p_ym text",
+    "definer": true,
+    "file": "supabase/v13_92_phi_chung_theo_loai.sql"
    }
   },
   "cfg": [
@@ -1014,6 +1071,14 @@
    "K14:artius_phase_detail_json": {
     "sev": "lo",
     "t": "Hàm artius_phase_detail_json() không ai gọi"
+   },
+   "K14:artius_overhead_set": {
+    "sev": "lo",
+    "t": "Hàm artius_overhead_set() không ai gọi"
+   },
+   "K14:artius_overhead_del": {
+    "sev": "lo",
+    "t": "Hàm artius_overhead_del() không ai gọi"
    }
   }
  },

@@ -6,7 +6,7 @@ import { ddmmyyyy } from "../../core/schedule.js";
 import { reportFileName } from "./reportName.js";
 import { burnSum } from "./reportData.js";
 import { costNotes, costOrNull, moneyText, rateText } from "../../core/cost.js";
-import { FULL_PARTS, fullNotes, ymText } from "../../core/overhead.js";
+import { fullNotes, fullParts, ymText } from "../../core/overhead.js";
 
 const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const f = (h) => { const v = Math.round((Number(h) || 0) * 10) / 10; return String(+v.toFixed(1)); };
@@ -333,12 +333,12 @@ ${costNotes(c, f, !!m.full).map((x) => `<div class="note">${E(x)}</div>`).join("
 export const fullTitle = (m) => `Chi phí đầy đủ${m.scope ? ` · giai đoạn ${m.scope}` : m.limited ? ` · ${m.limited}` : ""}`;
 function fullSection(m) {
   if (!m.full?.list.length) return "";
-  const { list, sum } = m.full, r = (v, b) => `<td class="r mono">${b ? `<b>${v}</b>` : v}</td>`, box = (l, v) => `<div class="kpi"><div class="l">${l}</div><div class="v mono">${moneyText(v)}<span style="font-size:11px;color:#64748b"> đ</span></div></div>`;
-  const line = (x) => FULL_PARTS.map(([k]) => r(moneyText(x[k]))).join("") + r(moneyText(x.t), true);
-  return `<div style="margin-top:14px;break-inside:avoid"><h2><span class="k">12</span>${E(fullTitle(m))}</h2><div class="kpis">${box("Chi phí đầy đủ", sum.t)}${FULL_PARTS.map(([k, n]) => box(n, sum[k])).join("")}${box("Đầy đủ / giờ", sum.t / (sum.h || 1))}</div>
-<div style="display:flex;height:12px;border-radius:3px;overflow:hidden">${FULL_PARTS.map(([k, , c]) => `<span style="width:${((sum[k] / (sum.t || 1)) * 100).toFixed(2)}%;background:${c}"></span>`).join("")}</div>
-<div style="font-size:9.5px;color:#475569;margin:4px 0 6px">${FULL_PARTS.map(([k, n, c]) => `<span style="margin-right:16px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${c};margin-right:4px"></span>${n} ${pct(sum[k], sum.t)}</span>`).join("")}</div>
-<table class="g"><thead><tr><th>Tháng</th><th class="r">Giờ dự án</th><th class="r">% giờ dự án của tháng</th>${FULL_PARTS.map(([, n]) => `<th class="r">${n}</th>`).join("")}<th class="r">Chi phí đầy đủ (đ)</th><th class="r">Đầy đủ / giờ</th></tr></thead>
+  const { list, sum } = m.full, FP = fullParts(sum), r = (v, b) => `<td class="r mono">${b ? `<b>${v}</b>` : v}</td>`, box = (l, v) => `<div class="kpi"><div class="l">${l}</div><div class="v mono">${moneyText(v)}<span style="font-size:11px;color:#64748b"> đ</span></div></div>`;
+  const line = (x) => FP.map(([k]) => r(moneyText(x[k]))).join("") + r(moneyText(x.t), true);
+  return `<div style="margin-top:14px;break-inside:avoid"><h2><span class="k">12</span>${E(fullTitle(m))}</h2><div class="kpis">${box("Chi phí đầy đủ", sum.t)}${box("Nhân công trực tiếp", sum.d)}${box(sum.o ? "Phí chung & phí riêng" : "Phí chung", sum.v)}${box("Đầy đủ / giờ", sum.t / (sum.h || 1))}</div>
+<div style="display:flex;height:12px;border-radius:3px;overflow:hidden">${FP.map(([k, , c]) => `<span style="width:${((sum[k] / (sum.t || 1)) * 100).toFixed(2)}%;background:${c}"></span>`).join("")}</div>
+<div style="font-size:9.5px;color:#475569;margin:4px 0 6px">${FP.map(([k, n, c]) => `<span style="margin-right:16px"><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${c};margin-right:4px"></span>${n} ${pct(sum[k], sum.t)}</span>`).join("")}</div>
+<table class="g"><thead><tr><th>Tháng</th><th class="r">Giờ dự án</th><th class="r">% giờ dự án của tháng</th>${FP.map(([, n]) => `<th class="r">${n}</th>`).join("")}<th class="r">Chi phí đầy đủ (đ)</th><th class="r">Đầy đủ / giờ</th></tr></thead>
 ${list.map((x) => `<tr><td>${ymText(x.ym)}</td>${r(f(x.h))}${r(pct(x.share, 1, 1))}${line(x)}${r(moneyText(x.t / (x.h || 1)))}</tr>`).join("")}
 <tr class="sum"><td>Tổng</td>${r(f(sum.h))}<td></td>${line(sum)}${r(moneyText(sum.t / (sum.h || 1)))}</tr></table>${fullNotes(m.full).map((x) => `<div class="note">${E(x)}</div>`).join("")}</div>`;
 }
