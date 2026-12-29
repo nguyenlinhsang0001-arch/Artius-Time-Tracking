@@ -1,10 +1,10 @@
-/* ARTIUS TIME v13.93 — tab Chi phí, hai mục:
+/* ARTIUS TIME v13.94 — tab Chi phí, hai mục:
      · Chi phí dự án: chọn tháng → một số phí chung, tiền vào dự án / công ty chịu, bảng dự án (bấm tên để xem cách tính, thêm chi phí riêng), chốt tháng.
      · Đơn giá nhân sự: cấp bậc năng lực + đơn giá giờ (LevelBoard).
    Chỉ Admin sửa, BOD xem (nút sửa nằm trong ro-hide). Luật tính: core/overhead.js. */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Loader2, Lock, LockOpen, Pencil, Plus, Save, Trash2 } from "lucide-react";
-import { fmt } from "../core/date.jsx";
+import { dFull, fmt } from "../core/date.jsx";
 import { fmtH, roleParentMap } from "../core/domain.jsx";
 import { moneyText as vnd } from "../core/cost.js";
 import { GROUP, closeData, fullCost, itemOn, levelOn, overheadBase, ymText } from "../core/overhead.js";
@@ -30,7 +30,7 @@ function Detail({ p, m, items, canEdit, onAdd, onDel, busy }) {
   return (
     <div className="space-y-2 rounded-lg bg-slate-800/50 p-3 text-left text-sm text-slate-300">
       <div>Nhân công {vnd(p.sum.d)} đ + phí chung {vnd(p.sum.v)} đ{p.sum.o > 0 && ` + chi phí riêng ${vnd(p.sum.o)} đ`} = <span className="font-semibold text-slate-50">{vnd(p.sum.t)} đ</span></div>
-      {m && p.sum.v > 0 && <div className="text-xs text-slate-500">Phí chung: {hrs(p.sum.h)} giờ dự án + {hrs(p.sum.ph)} giờ phối hợp, chiếm {num(p.list[0].pt * 100)}% của {mil(m.fee - m.co)} triệu vào dự án.</div>}
+      {m && p.sum.v > 0 && <div className="text-xs text-slate-500">Phí chung: {hrs(p.list[0].gh)} giờ dự án + {hrs(p.sum.ph)} giờ phối hợp, chiếm {num(p.list[0].pt * 100)}% của {mil(m.fee - m.co)} triệu vào dự án.{p.sum.h - p.list[0].gh > 0.01 && ` Còn ${hrs(p.sum.h - p.list[0].gh)} giờ chưa dùng để chia phí chung.`}</div>}
       {items.map((x) => (
         <div key={x.id} className="flex flex-wrap items-center gap-x-3 text-xs text-slate-400"><span>{x.name}</span><span className="font-mono">{vnd(Number(x.amount))} đ</span><span>{ymText(x.from_ym)}</span>
           {canEdit && <button onClick={() => onDel(x)} aria-label={`Xoá ${x.name}`} title="Xoá" className={`ro-hide ${iconBtn} hover:text-rose-300`}><Trash2 size={14} /></button>}</div>))}
@@ -142,13 +142,13 @@ export function CostTab({ cfg, saveCfg, flash }) {
               <div className="flex h-10 gap-0.5 overflow-hidden rounded-lg text-[13px] font-semibold text-white"><div className="flex items-center overflow-hidden whitespace-nowrap px-3" style={{ width: `${pct}%`, background: "#0d9488" }}>{pct >= 30 ? "Vào dự án " : ""}{pct}%</div><div className="flex flex-1 items-center overflow-hidden px-3" style={{ background: "#64748b" }}>{pct <= 90 ? `${100 - pct}%` : ""}</div></div>
               <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2">{[["Vào dự án", into, "#0d9488"], ["Công ty chịu", M.co, "#64748b"]].map(([n, v, c]) => (
                 <div key={n}><div className="flex items-center gap-1.5 text-xs text-slate-500"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: c }} />{n}</div><div className="font-mono text-lg font-semibold text-slate-50">{mil(v)} triệu</div></div>))}</div>
-              <div className="mt-2 text-xs text-slate-500">{cut && `Mới tính ${mil(M.fee)} triệu cho phần có dữ liệu ${M.from.slice(8)} – ${M.to.slice(8)}/${M.to.slice(5, 7)}. `}Công ty chịu phần ứng với {hrs(M.offH)} giờ ngoài dự án: phép, trống việc, đào tạo, việc chung.</div>
+              <div className="mt-2 text-xs text-slate-500">{cut && `Mới tính ${mil(M.fee)} triệu cho phần có dữ liệu ${M.from.slice(8)} – ${M.to.slice(8)}/${M.to.slice(5, 7)}. `}Công ty chịu phần ứng với {hrs(M.offH)} giờ ngoài dự án (phép, trống việc, đào tạo, việc chung){M.hol > 0 && ` và ${M.hol} ngày lễ`}.</div>
             </> : <div className="text-sm text-slate-500">{amount ? "Tháng này chưa có dữ liệu để tính." : "Nhập phí chung để xem phân bổ."}</div>}
           </Panel>
         </div>
 
         <Panel title={`Chi phí từng dự án (${projs.length})`} sub="Đơn vị: triệu đồng. Bấm tên dự án để xem cách tính.">
-          <div className="mb-2"><Seg label="Khoảng thời gian" value={span} onPick={setSpan} list={[["m", "Tháng này"], ["a", "Từ đầu dự án"]]} /></div>
+          <div className="mb-2"><Seg label="Khoảng thời gian" value={span} onPick={setSpan} list={[["m", "Tháng này"], ["a", base.first ? `Từ ${dFull(base.first)}` : "Tất cả"]]} /></div>
           {!src.rates.length && <div className="mb-2 text-xs text-amber-300">Chưa có đơn giá nhân sự nên chưa có tiền nhân công.</div>}
           {!projs.length ? <div className="text-sm text-slate-500">Chưa có giờ dự án đã gửi trong tháng này.</div> : <table className="w-full text-[13px] text-slate-300">
             <thead><tr className="border-b border-slate-700"><th className={`${th} !pl-0 !text-left`}>Dự án</th><th className={`${th} hidden md:table-cell`}>Giờ</th><th className={`${th} !whitespace-normal`}>Nhân công</th><th className={`${th} !whitespace-normal`}>Phí chung</th><th className={`${th} !pr-0`}>Tổng</th></tr></thead>

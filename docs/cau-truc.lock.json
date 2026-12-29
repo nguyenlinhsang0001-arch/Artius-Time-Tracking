@@ -1,6 +1,6 @@
 {
- "version": "v13.93",
- "prevVersion": "v13.92",
+ "version": "v13.94",
+ "prevVersion": "v13.93",
  "graph": {
   "nodes": {
    "hub": "ARTIUS TIME",
@@ -1163,6 +1163,7 @@
    "db_hours|employees|read",
    "db_ohclose|db_accounts|read",
    "db_ohitem|db_accounts|read",
+   "db_overhead|db_accounts|read",
    "db_push|employees|ref",
    "db_rate|db_accounts|read",
    "db_snap|d_cmp|calc",
@@ -1450,6 +1451,7 @@
    "s_settings|db_ohitem|read",
    "s_settings|db_ohitem|write",
    "s_settings|db_overhead|read",
+   "s_settings|db_overhead|write",
    "s_settings|db_push|read",
    "s_settings|db_rate|read",
    "s_settings|db_rate|write",
@@ -2146,14 +2148,6 @@
    "K14:artius_phase_detail_json": {
     "sev": "lo",
     "t": "Hàm artius_phase_detail_json() không ai gọi"
-   },
-   "K14:artius_overhead_set": {
-    "sev": "lo",
-    "t": "Hàm artius_overhead_set() không ai gọi"
-   },
-   "K14:artius_overhead_del": {
-    "sev": "lo",
-    "t": "Hàm artius_overhead_del() không ai gọi"
    }
   }
  }

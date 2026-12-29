@@ -1,7 +1,11 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.93
-   Mới ở v13.93 — TAB CHI PHÍ GỌN LẠI, PHÍ CHUNG MỘT CON SỐ MỘT QUY TẮC ("chỉ Admin thấy tab Tài khoản" dời sang v13.94).
+   ARTIUS — Quản lý giờ công theo dự án · v13.94
+   Mới ở v13.94 — SỬA CÁCH TÍNH PHÍ CHUNG ("chỉ Admin thấy tab Tài khoản" dời sang v13.95).
+     · Ngày lễ (Thiết lập › Ngày lễ): phần phí chung ứng với ngày lễ do công ty chịu, trước đây dồn vào dự án vì không ai chấm công ngày lễ.
+     · Tháng đang chạy: giờ của tuần chưa xong không dùng để chia phí chung (phí chung cũng mới tính tới Chủ nhật gần nhất). Nhân công vẫn tính đủ.
+     · Tab Chi phí: "Từ đầu dự án" → "Từ <ngày chấm đầu tiên trong app>". Không đổi database.
+   Mới ở v13.93 — TAB CHI PHÍ GỌN LẠI, PHÍ CHUNG MỘT CON SỐ MỘT QUY TẮC .
      · Chọn tháng → một số phí chung (sửa: từ tháng này trở đi / mọi tháng chưa chốt), tiền vào dự án / công ty chịu, bảng dự án. Bỏ loại phí, từ tháng, đến tháng.
      · Phần vào dự án chia theo giờ dự án + giờ phối hợp cho TOÀN BỘ phí chung (v13.92 chỉ áp cho một nửa). Chi phí riêng nhập ngay tại dự án.
      · Cấp bậc & đơn giá chuyển sang mục "Đơn giá nhân sự" trong tab. Mục 12 của báo cáo còn một cột Phí chung. Bỏ dòng đơn giá báo giá.

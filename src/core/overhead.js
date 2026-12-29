@@ -1,14 +1,16 @@
-/* ARTIUS TIME v13.93 — CHI PHÍ ĐẦY ĐỦ CỦA DỰ ÁN. MỘT CHỖ TÍNH — tab Chi phí, báo cáo dự án (PDF, Excel) và Excel chấm công cùng gọi.
+/* ARTIUS TIME v13.94 — CHI PHÍ ĐẦY ĐỦ CỦA DỰ ÁN. MỘT CHỖ TÍNH — tab Chi phí, báo cáo dự án (PDF, Excel) và Excel chấm công cùng gọi.
    Nguyên lý (Sang chốt 29/12/2026): dự án dùng nguồn lực nào trả phần đó; phần không dự án nào dùng thì công ty chịu. Tính RIÊNG TỪNG THÁNG:
-     1. Phí chung của tháng (một con số) × (giờ dự án ÷ TỔNG giờ công của nhóm, gồm cả giờ ngoài dự án, trừ nghỉ không lương) = phần vào dự án. Còn lại công ty chịu.
+     1. Phí chung của tháng (một con số) × (giờ dự án ÷ TỔNG giờ công của nhóm, gồm cả giờ ngoài dự án, trừ nghỉ không lương) × (giờ chuẩn không tính
+        ngày lễ ÷ giờ chuẩn cả tháng) = phần vào dự án. Còn lại công ty chịu. Ngày lễ không ai chấm công nên phải trừ riêng (v13.94), nếu không dự án gánh thay.
      2. Phần vào dự án chia theo ĐIỂM = giờ dự án + GIỜ PHỐI HỢP. Giờ phối hợp của một tuần = giờ của dự án − giờ của người làm nhiều nhất:
         một người làm = 0, đội đông đến đâu cũng nhỏ hơn giờ dự án → mỗi giờ gánh không quá 2 lần dự án một người.
      3. Chi phí dự án = nhân công trực tiếp (core/cost.js) + phí chung + chi phí riêng (100% cho dự án đó, không qua bước 1).
      · Ai chấm công trên app thì lương KHÔNG nằm trong phí chung (đã có trong nhân công trực tiếp / chi phí ngoài dự án).
      · Chỉ tính cho phòng thuộc GROUP. Phòng khác chấm công thì giờ của họ không gánh phí chung này; tab Chi phí báo số giờ đó.
      · Tháng mới có dữ liệu một phần (tháng đầu dùng app, tháng đang chạy): chỉ tính phần tháng đã có dữ liệu.
+       Tháng đang chạy: phí chung và giờ để chia phí cùng dừng ở Chủ nhật gần nhất; giờ sau đó chỉ tính nhân công (v13.94).
      · Tháng ĐÃ CHỐT lấy nguyên số trong bản chốt; sửa phí, đơn giá hay gửi giờ trễ không làm đổi. */
-import { addDays, fmt, lastOfMonth, mondayOf, parseD, ymsBetween } from "./date.jsx";
+import { addDays, fmt, lastOfMonth, makeHolidayIndex, mondayOf, parseD, ymsBetween } from "./date.jsx";
 import { costOfRow } from "./cost.js";
 import { LEAVE_TASKS, NO_PROJECT, OT_TASKS, isIdleTask, isLeaveTask, leaveTypeOfTask } from "./domain.jsx";
 
@@ -19,13 +21,13 @@ export const itemOn = (x, ym) => x.from_ym <= ym && (!x.to_ym || x.to_ym >= ym);
 /* mức phí chung đang áp dụng của một tháng: mức gần nhất có from_ym ≤ tháng đó */
 export const levelOn = (levels, ym) => { let x = null; for (const o of levels) if (o.from_ym <= ym && (!x || o.from_ym > x.from_ym)) x = o; return x; };
 
-/* phần của tháng được tính phí chung: { part 0…1, from, to, over: tháng đã qua } */
+/* phần của tháng được tính phí chung: { part 0…1, from, to, over: tháng đã qua, work 0…1: phần giờ chuẩn KHÔNG rơi vào ngày lễ, hol: số ngày lễ } */
 export function monthPart(cfg, ym, firstDay, now = new Date()) {
   const h = cfg?.hours || {}, day = (d) => { const w = d.getDay(); return Number(w === 0 ? h.sun ?? 0 : w === 6 ? h.sat ?? 4 : h.weekday ?? 8) || 0; };
   const a = parseD(`${ym}-01`), z = lastOfMonth(a), today = fmt(now), start = fmt(mondayOf(parseD(firstDay))), last = fmt(addDays(mondayOf(now), -1));
-  const over = fmt(z) < today; let all = 0, got = 0, from = "", to = "";
-  for (let d = a; d <= z; d = addDays(d, 1)) { const s = fmt(d), x = day(d); all += x; if (s >= start && (over || s <= last)) { got += x; from = from || s; to = s; } }
-  return { part: all ? got / all : 0, from, to, over };
+  const over = fmt(z) < today, isHol = makeHolidayIndex(cfg?.holidays || []); let all = 0, got = 0, off = 0, hol = 0, from = "", to = "";
+  for (let d = a; d <= z; d = addDays(d, 1)) { const s = fmt(d), x = day(d); all += x; if (s >= start && (over || s <= last)) { got += x; from = from || s; to = s; if (x && isHol.has(s)) { off += x; hol++; } } }
+  return { part: all ? got / all : 0, from, to, over, work: got ? (got - off) / got : 1, hol };
 }
 
 /* số liệu chung theo tháng. rows = MỌI giờ đã gửi (mọi dự án); levels = mức phí chung theo tháng áp dụng; items = chi phí riêng của dự án; closes = bản chốt đang hiệu lực.
@@ -38,8 +40,10 @@ export function overheadBase({ cfg, rows, rates, levels = [], items = [], closes
   let first = ""; for (const r of rows) if (!first || r.ngay < first) first = r.ngay;
   const monthOf = (ym) => months[ym] || (months[ym] = { ym, H: 0, T: 0, off: 0, offH: 0, miss: 0, other: 0, ppl: new Set() });
   const projOf = (id, ym) => { const P = live[id] || (live[id] = {}); return P[ym] || (P[ym] = { h: 0, gh: 0, d: 0, ph: 0, v: 0, o: 0 }); };
+  const span = {}, spanOf = (ym) => span[ym] || (span[ym] = monthPart(cfg, ym, first, now));
   for (const r of rows) {
-    const ym = r.ngay.slice(0, 7), c = calc(r), M = monthOf(ym), mine = inGroup(r.emp_id);
+    const ym = r.ngay.slice(0, 7), c = calc(r), M = monthOf(ym), s = spanOf(ym), mine = inGroup(r.emp_id) && (s.over || r.ngay <= s.to);   // sau ngày s.to: chưa tính phí chung nên giờ đó cũng chưa dùng để chia
+    M.any = true;
     if (!isOutside(r)) {
       const x = projOf(r.project_id, ym); x.h += c.h; x.d += c.cost || 0;
       if (mine) {
@@ -47,7 +51,7 @@ export function overheadBase({ cfg, rows, rates, levels = [], items = [], closes
         const k = `${ym}|${fmt(mondayOf(parseD(r.ngay)))}|${r.project_id}`, w = weeks.get(k) || { x, by: {} }; weeks.set(k, w); w.by[r.emp_id] = (w.by[r.emp_id] || 0) + c.h;
       }
     } else { if (isUnpaid(r)) continue; if (mine) { M.T += c.h; M.offH += c.h; M.off += c.cost || 0; } }
-    if (mine) M.ppl.add(r.emp_id); else M.other += c.h;
+    if (inGroup(r.emp_id)) M.ppl.add(r.emp_id); else M.other += c.h;
     if (c.cost == null) M.miss += c.h;
   }
   for (const { x, by } of weeks.values()) { const v = Object.values(by); x.ph += v.reduce((a, b) => a + b, 0) - Math.max(...v); }
@@ -55,9 +59,9 @@ export function overheadBase({ cfg, rows, rates, levels = [], items = [], closes
   for (const o of items) for (const ym of ymsBetween(`${o.from_ym}-01`, `${o.to_ym && o.to_ym < thisYm ? o.to_ym : thisYm}-01`)) { monthOf(ym); projOf(o.project_id, ym).o += Number(o.amount); }
   if (first) for (const ym of ymsBetween(first, fmt(now))) monthOf(ym);
   for (const M of Object.values(months)) {
-    Object.assign(M, first ? monthPart(cfg, M.ym, first, now) : { part: 0, from: "", to: "", over: M.ym < thisYm });
+    Object.assign(M, first ? spanOf(M.ym) : { part: 0, from: "", to: "", over: M.ym < thisYm, work: 1, hol: 0 });
     M.people = M.ppl.size; delete M.ppl;
-    const k = M.T ? M.H / M.T : 0, P = Object.values(live).map((p) => p[M.ym]).filter(Boolean);
+    const k = M.T ? (M.H / M.T) * M.work : 0, P = Object.values(live).map((p) => p[M.ym]).filter(Boolean);
     M.amount = Number(levelOn(levels, M.ym)?.amount || 0); M.fee = M.amount * M.part; M.W = P.reduce((a, x) => a + x.gh + x.ph, 0);
     for (const x of P) x.v = M.W ? (M.fee * k * (x.gh + x.ph)) / M.W : 0;
     M.co = M.fee * (1 - k); M.own = P.reduce((a, x) => a + x.o, 0);
@@ -70,9 +74,9 @@ export function overheadBase({ cfg, rows, rates, levels = [], items = [], closes
     for (const [id, x] of Object.entries(keep)) (projs[id] || (projs[id] = {}))[z.ym] = { ...x };
   }
   for (const id in projs) if (!Object.keys(projs[id]).length) delete projs[id];
-  const list = Object.keys(months).sort().map((k) => months[k]).filter((M) => M.closed || M.T || M.other || M.fee || M.own);
+  const list = Object.keys(months).sort().map((k) => months[k]).filter((M) => M.closed || M.any || M.other || M.fee || M.own);
   for (const M of list) M.gap = Object.values(projs).reduce((a, p) => { const x = p[M.ym]; return x ? a + x.v + x.o : a; }, 0) + M.co - M.fee - M.own;
-  return { months, projs, live, list, items };
+  return { months, projs, live, list, items, first };
 }
 /* bản chốt của một tháng: đủ để dựng lại mọi con số mà không cần bảng công */
 export function closeData(base, ym) {
@@ -85,7 +89,7 @@ export function fullCost(id, base, { part = null, ym = "" } = {}) {
   const P = base.projs[id] || {}, L = base.live[id] || {};
   const list = Object.keys(P).filter((k) => (!ym || k === ym) && (!part || part[k])).sort().map((k) => {
     const x = P[k], l = L[k], M = base.months[k], q = part ? (l?.h ? part[k].h / l.h : 0) : 1, qd = part ? (l?.d ? part[k].d / l.d : 0) : 1;
-    const y = { ym: k, h: x.h * q, share: M.H ? (x.gh * q) / M.H : 0, d: x.d * qd, ph: x.ph * q, pt: M.W ? ((x.gh + x.ph) * q) / M.W : 0, v: x.v * q, o: x.o * q, part: M.part, from: M.from || "", to: M.to || "", closed: !!M.closed, late: M.closed ? (l?.h || 0) - x.h : 0 };
+    const y = { ym: k, h: x.h * q, share: M.H ? (x.gh * q) / M.H : 0, d: x.d * qd, gh: x.gh * q, ph: x.ph * q, pt: M.W ? ((x.gh + x.ph) * q) / M.W : 0, v: x.v * q, o: x.o * q, part: M.part, from: M.from || "", to: M.to || "", closed: !!M.closed, late: M.closed ? (l?.h || 0) - x.h : 0 };
     y.t = y.d + y.v + y.o; return y;
   });
   const sum = list.reduce((a, x) => { for (const k in a) a[k] += x[k]; return a; }, { h: 0, ph: 0, d: 0, v: 0, o: 0, t: 0 });
@@ -99,7 +103,7 @@ const dm = (s) => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : "");
 export const ymText = (ym) => `${ym.slice(5, 7)}/${ym.slice(0, 4)}`;
 export function fullNotes(f) {
   const cut = f.list.filter((x) => x.part < 0.9995 && x.v > 0), open = f.list.filter((x) => !x.closed), late = f.list.filter((x) => Math.abs(x.late) > 0.01);
-  return ["Phí chung chỉ gồm phần ứng với giờ dự án; phần ứng với giờ ngoài dự án (phép, trống việc, đào tạo, việc chung…) do công ty chịu.",
+  return ["Phí chung chỉ gồm phần ứng với giờ dự án; phần ứng với giờ ngoài dự án (phép, trống việc, đào tạo, việc chung…) và ngày lễ do công ty chịu.",
     "Phần đó chia cho các dự án theo giờ dự án + giờ phối hợp (giờ của dự án trong tuần trừ giờ của người làm nhiều nhất).",
     ...(cut.length ? [`Phí chung chỉ tính phần tháng đã có dữ liệu: ${cut.map((x) => `${dm(x.from)} – ${dm(x.to)}`).join(", ")}.`] : []),
     ...(open.length ? [`Tạm tính, tháng chưa chốt: ${open.map((x) => ymText(x.ym)).join(", ")}.`] : []),
