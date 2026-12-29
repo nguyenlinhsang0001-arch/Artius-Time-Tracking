@@ -1,7 +1,12 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.92
-   Mới ở v13.92 — PHÍ CHUNG THEO NGUYÊN NHÂN PHÁT SINH + CHỐT THÁNG ("chỉ Admin thấy tab Tài khoản" dời sang v13.93).
+   ARTIUS — Quản lý giờ công theo dự án · v13.93
+   Mới ở v13.93 — TAB CHI PHÍ GỌN LẠI, PHÍ CHUNG MỘT CON SỐ MỘT QUY TẮC ("chỉ Admin thấy tab Tài khoản" dời sang v13.94).
+     · Chọn tháng → một số phí chung (sửa: từ tháng này trở đi / mọi tháng chưa chốt), tiền vào dự án / công ty chịu, bảng dự án. Bỏ loại phí, từ tháng, đến tháng.
+     · Phần vào dự án chia theo giờ dự án + giờ phối hợp cho TOÀN BỘ phí chung (v13.92 chỉ áp cho một nửa). Chi phí riêng nhập ngay tại dự án.
+     · Cấp bậc & đơn giá chuyển sang mục "Đơn giá nhân sự" trong tab. Mục 12 của báo cáo còn một cột Phí chung. Bỏ dòng đơn giá báo giá.
+     · Không đổi database: phí chung dùng lại bảng artius_overhead, khoản use / coord của v13.92 không đọc nữa. Luật tính: core/overhead.js.
+   Mới ở v13.92 — PHÍ CHUNG THEO NGUYÊN NHÂN PHÁT SINH + CHỐT THÁNG .
      · Dự án chỉ gánh phần phí chung ứng với giờ dự án ÷ tổng giờ công của nhóm; phần ứng với giờ ngoài dự án do công ty chịu.
      · Tab Chi phí nhập từng khoản, 3 loại: chỗ ngồi & công cụ (theo giờ), quản lý & điều phối (theo giờ + giờ phối hợp), phí riêng của một dự án.
        Tên khoản có chữ lương / thưởng / bảo hiểm thì nhắc tính trùng. Có đơn giá phí chung để báo giá (gồm phần công ty chịu).
