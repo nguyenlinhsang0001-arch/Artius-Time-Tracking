@@ -5,6 +5,7 @@
      · Mỗi dự án một dòng: giai đoạn đang mở kèm thanh giờ (vàng từ 80%, đỏ khi vượt), quản lý, hạn. Dự án đã đóng gom xuống cuối, thu gọn.
      · Bấm dòng mở khung chi tiết: công tắc chấm công của dự án và từng giai đoạn, quản lý & hạn, nhân sự, hỗ trợ, định mức, sửa, xoá.
      · Tìm và lọc (vượt giờ, sắp / quá hạn, chưa có quản lý). Thêm và sửa dự án dùng chung một hộp. Kéo thả giữ nguyên, tắt khi đang tìm / lọc.
+     · Mã dự án phóng to, cùng hàng với tên. Cột Nhân sự: số người và chia theo bộ phận. Nhãn giai đoạn mỗi giai đoạn một màu.
      · Thanh giờ một màu xanh cho mọi giai đoạn, vàng và đỏ chỉ để cảnh báo.
      · Nhân sự: ẩn thanh cuộn dưới hàng tab khi cửa sổ hẹp; BOD dùng được ô tìm và lọc phòng ban. Không đổi database.
    Mới ở v13.95 — MỤC NHÂN SỰ GỌN LẠI, XOÁ ĐƯỢC ĐỢT HỖ TRỢ ĐÃ XONG .

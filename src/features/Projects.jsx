@@ -6,8 +6,9 @@ import {
 } from "lucide-react";
 import { dLabel, fmt } from "../core/date.jsx";
 import { DB, sentRows, useDataTick, useUsage } from "../core/db.jsx";
+import { isLight } from "../core/theme.jsx";
 import { serverHours } from "../data.js";
-import { DEFAULT_PHASE, NO_PROJECT, PHASES, budgetTotal, cleanBudgets, empHasProj, fmtH, isLeaveTask, isResigned, norm, projBudgets, projPhaseIsOpen, roleTitle, supportList, tone, uid, useIsMobile } from "../core/domain.jsx";
+import { DEFAULT_PHASE, NO_PROJECT, PHASES, budgetTotal, cleanBudgets, empHasProj, fmtH, isLeaveTask, isResigned, norm, projBudgets, parentRole, projPhaseIsOpen, roleParentMap, roleTitle, supportList, tone, uid, useIsMobile } from "../core/domain.jsx";
 import { ConfirmDialog, btnGhost, btnPrimary, inputCls, selectCls } from "../core/ui.jsx";
 import { moveInList, sortByProjOrder, useProjOrder, useRowDrag } from "../shared/rowDrag.jsx";
 import { SupportDialog, supHours } from "../shared/support.jsx";
@@ -19,6 +20,17 @@ import { daysTo, ddmm, deadlineOf, hasSchedule, pmOf } from "../core/schedule.js
 import { DEADLINE_SQL_HINT, logDeadlines } from "./deadlineStore.js";
 
 /* ============================ DỰ ÁN ============================ */
+/* Nhãn giai đoạn: mỗi giai đoạn một màu, cố ý tránh xanh ngọc / vàng / đỏ là ba màu của thanh giờ. [nền, viền, chữ] tối | sáng */
+const PH_TAG = [
+  [["#1e293b", "#64748b", "#e2e8f0"], ["#f1f5f9", "#94a3b8", "#334155"]],   // P1 xám
+  [["#172554", "#1d4ed8", "#93c5fd"], ["#eff6ff", "#93c5fd", "#1d4ed8"]],   // P2 xanh dương
+  [["#2e1065", "#6d28d9", "#c4b5fd"], ["#f5f3ff", "#c4b5fd", "#6d28d9"]],   // P3 tím
+  [["#4a044e", "#a21caf", "#f0abfc"], ["#fdf4ff", "#f0abfc", "#a21caf"]],   // P4 hồng tím
+];
+function PhaseTag({ ph, off = false }) {
+  const [bg, bd, tx] = PH_TAG[Math.max(0, PHASES.findIndex((x) => x.id === ph.id)) % PH_TAG.length][isLight() ? 1 : 0];
+  return <span data-tag={ph.id} className="inline-block whitespace-nowrap rounded border px-1.5 py-px text-xs font-medium" style={{ background: bg, borderColor: bd, color: tx, opacity: off ? 0.55 : 1 }}>{ph.id} {ph.name}</span>;
+}
 export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = false, readOnly = false }) {
   const [supFor, setSupFor] = useState(null);   // v8.7: dự án đang mở hộp "+ Hỗ trợ"
   const [form, setForm] = useState(null);       // v13.96: hộp thêm / sửa dự án { id (null = thêm), code, name, client, budgets }
@@ -176,29 +188,50 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
     if (!d) return null;
     return <span className={`whitespace-nowrap ${!on ? "text-slate-400" : l < 0 ? "text-rose-400" : l <= 7 ? "text-amber-300" : "text-slate-300"}`}>{ddmm(d)}{on && <span className="text-xs"> {l < 0 ? `quá ${-l} ngày` : `còn ${l} ngày`}</span>}</span>;
   };
-  const COLS = "lg:grid lg:grid-cols-[minmax(0,1.5fr)_minmax(230px,1fr)_minmax(110px,150px)_150px_16px] lg:items-center lg:gap-5";
+  /* mở khung chi tiết thì màn dưới 1536px chỉ còn Dự án · Nhân sự · Giai đoạn, đủ chỗ cho tên dự án */
+  const narrow = cfg.projects.some((p) => p.id === selId);
+  const COLS = narrow
+    ? "lg:grid lg:grid-cols-[minmax(0,1.6fr)_120px_minmax(200px,1fr)_16px] 2xl:grid-cols-[minmax(0,1.6fr)_120px_minmax(200px,1fr)_minmax(100px,130px)_150px_16px] lg:items-center lg:gap-4"
+    : "lg:grid lg:grid-cols-[minmax(0,1.6fr)_140px_minmax(210px,1fr)_minmax(100px,150px)_150px_16px] lg:items-center lg:gap-4";
+  const wideOnly = narrow ? "lg:hidden 2xl:block" : "lg:block";
+  /* nhân sự đang trong dự án: tổng và chia theo bộ phận (vai trò cha), theo thứ tự vai trò đã khai báo */
+  const pmap = roleParentMap(cfg);
+  const teamOf = (p) => cfg.employees.filter((e) => !isResigned(e) && inProj(e, p.id));
+  const byRole = (team) => {
+    const m = new Map();
+    for (const e of team) { const k = parentRole(pmap, e.role) || "Khác"; m.set(k, (m.get(k) || 0) + 1); }
+    const ord = (k) => { const i = (cfg.roles || []).findIndex((x) => x.id === k); return i < 0 ? 999 : i; };
+    return [...m].sort((a, b) => ord(a[0]) - ord(b[0])).map(([k, n]) => `${k} ${n}`).join(" · ");
+  };
   const openSide = (id) => { setSelId((c) => (c === id ? null : id)); setAdding(false); setMq(""); };
   const row = (p) => {
-    const ops = openPh(p), dues = ops.filter((ph) => deadlineOf(p, ph.id)), on = selId === p.id;
+    const ops = openPh(p), dues = ops.filter((ph) => deadlineOf(p, ph.id)), on = selId === p.id, team = teamOf(p);
     return (
       <div key={p.id} data-drag-row="" {...projDrag.rowProps(p.id)} className={`flex items-stretch border-t border-slate-800 ${on ? "bg-slate-800" : "hover:bg-slate-800/40"} ${projDrag.mark(p.id, "div")}`}>
         <span className="hidden w-7 shrink-0 items-center justify-end lg:flex">{projDrag.grip(p.id, !canDrag)}</span>
         <button type="button" onClick={() => openSide(p.id)} aria-expanded={on} className={`block min-w-0 flex-1 px-3.5 py-2.5 text-left text-sm lg:pl-1.5 ${COLS}`}>
           <span className="block min-w-0">
-            <span className={`block break-words ${p.active ? "text-slate-100" : "text-slate-400"}`}>{p.name}</span>
-            <span className="block text-xs text-slate-500">{[p.code, p.client].filter(Boolean).join(" · ") || "—"}</span>
+            {/* mã và tên cùng hàng; mã có bề rộng cố định để tên các dự án thẳng cột */}
+            <span className={`flex items-baseline gap-3 text-base ${p.active ? "text-slate-100" : "text-slate-400"}`}>
+              <span className="w-[88px] shrink-0 whitespace-nowrap font-semibold tabular-nums">{p.code || "—"}</span>
+              <span className="min-w-0 break-words">{p.name}</span>
+            </span>
+            {p.client && <span className="block pl-[100px] text-xs text-slate-500">{p.client}</span>}
+          </span>
+          <span className="mt-1.5 block text-[13px] lg:mt-0" data-team={team.length}>
+            {team.length ? <><span className="text-slate-200">{team.length} người</span><span className="ml-2 text-xs text-slate-500 lg:ml-0 lg:block">{byRole(team)}</span></> : <span className="text-amber-400">Chưa có nhân sự</span>}
           </span>
           <span className="mt-2 block space-y-2 lg:mt-0">
             {ops.map((ph) => (
               <span key={ph.id} className="block">
-                <span className="mb-1 flex items-baseline justify-between gap-3 text-[13px]"><span className="text-slate-400">{ph.id} {ph.name}</span><Hours p={p} ph={ph} /></span>
+                <span className="mb-1 flex items-center justify-between gap-3 text-[13px]"><PhaseTag ph={ph} /><Hours p={p} ph={ph} /></span>
                 <Bar p={p} ph={ph} />
               </span>
             ))}
             {!ops.length && <span className={`text-[13px] ${p.active ? "text-amber-400" : "text-slate-500"}`}>Chưa mở giai đoạn nào</span>}
           </span>
-          <span className={`mt-1.5 text-[13px] lg:mt-0 lg:block ${p.pm ? "block text-slate-300" : "hidden text-slate-600"}`}>{p.pm ? <><span className="text-slate-500 lg:hidden">Quản lý: </span>{pmName(p)}</> : "—"}</span>
-          <span className={`space-y-1 text-[13px] lg:block ${dues.length ? "block" : "hidden"}`}>
+          <span className={`mt-1.5 text-[13px] lg:mt-0 ${wideOnly} ${p.pm ? "block text-slate-300" : "hidden text-slate-600"}`}>{p.pm ? <><span className="text-slate-500 lg:hidden">Quản lý: </span>{pmName(p)}</> : "—"}</span>
+          <span className={`space-y-1 text-[13px] ${wideOnly} ${dues.length ? "block" : "hidden"}`}>
             {dues.map((ph) => <span key={ph.id} className="block"><span className={`text-slate-500 ${ops.length > 1 ? "" : "lg:hidden"}`}><span className="lg:hidden">Hạn </span>{ph.id}: </span><Due p={p} ph={ph} /></span>)}
             {!dues.length && <span className="text-slate-600">—</span>}
           </span>
@@ -220,17 +253,17 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
   const sel = cfg.projects.find((p) => p.id === selId) || null;
   const sidePanel = sel && (() => {
     const p = sel, today8 = fmt(new Date());
-    const team = cfg.employees.filter((e) => !isResigned(e) && inProj(e, p.id));
+    const team = teamOf(p);
     const sups = supportList(cfg).filter((x) => x.pid === p.id && x.until >= today8);
     const mk = norm(mq.trim());
     const cand = adding ? cfg.employees.filter((e) => !isResigned(e) && (!mk || norm(`${e.name} ${e.code || ""} ${roleTitle(e.role)}`).includes(mk))) : [];
     const dueRows = PHASES.filter((ph) => projPhaseIsOpen(p, ph.id) || deadlineOf(p, ph.id));
     return (
-      <aside aria-label="Chi tiết dự án" className="fixed inset-0 z-50 overflow-y-auto border-slate-800 bg-slate-900 lg:sticky lg:inset-auto lg:top-5 lg:z-10 lg:max-h-[calc(100vh-40px)] lg:w-[380px] lg:shrink-0 lg:rounded-xl lg:border">
+      <aside aria-label="Chi tiết dự án" className="fixed inset-0 z-50 overflow-y-auto border-slate-800 bg-slate-900 lg:left-auto lg:w-[400px] lg:border-l xl:sticky xl:inset-auto xl:top-5 xl:z-10 xl:max-h-[calc(100vh-40px)] xl:w-[380px] xl:shrink-0 xl:rounded-xl xl:border">
         <div className="flex items-start justify-between gap-2 border-b border-slate-800 px-4 py-3">
           <div className="min-w-0">
-            <h4 className="break-words text-base font-semibold text-slate-50">{p.name}</h4>
-            <div className="text-xs text-slate-400">{[p.code, p.client].filter(Boolean).join(" · ") || "—"}</div>
+            <h4 className="break-words text-base font-semibold text-slate-50">{p.code && <span className="mr-2 tabular-nums">{p.code}</span>}{p.name}</h4>
+            {p.client && <div className="text-xs text-slate-400">{p.client}</div>}
           </div>
           <div className="flex shrink-0">
             <button type="button" onClick={() => openForm(p)} title="Sửa thông tin và giờ dự kiến" aria-label="Sửa thông tin và giờ dự kiến" className={sideBtn}><Pencil size={15} /></button>
@@ -248,7 +281,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
             return (
               <div key={ph.id} className="flex items-center gap-3 py-1.5" data-phase={ph.id}>
                 <div className="min-w-0 flex-1">
-                  <div className="mb-1 flex items-baseline justify-between gap-2 text-[13px]"><span className={on ? "text-slate-200" : "text-slate-500"}>{ph.id} {ph.name}</span><Hours p={p} ph={ph} /></div>
+                  <div className="mb-1 flex items-center justify-between gap-2 text-[13px]"><PhaseTag ph={ph} off={!on} /><Hours p={p} ph={ph} /></div>
                   {projBudgets(p)[ph.id] > 0 && <Bar p={p} ph={ph} />}
                 </div>
                 {sw(on, () => togglePhase(p, ph.id), `${on ? "Đóng" : "Mở"} chấm công ${ph.id} ${ph.name}`)}
@@ -268,7 +301,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
         </div>
         <div className="border-b border-slate-800 px-4 py-3">
           <div className="flex min-h-[36px] items-center justify-between gap-2">
-            <span className="text-[13px] font-medium text-slate-200">Nhân sự <span className="font-normal text-slate-500">{team.length}</span></span>
+            <span className="text-[13px] font-medium text-slate-200">Nhân sự <span className="font-normal text-slate-400">{team.length} người</span>{team.length > 0 && <span className="block text-xs font-normal text-slate-500">{byRole(team)}</span>}</span>
             {!readOnly && (
               <span className="flex">
                 {onSupport && !supportRo && <button type="button" onClick={() => setSupFor(p.id)} className={`${linkBtn} text-violet-300`}>Mở hỗ trợ</button>}
@@ -369,7 +402,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
         </div>
         <div className="flex">
           <span className="hidden w-7 shrink-0 lg:block" />
-          <div className={`hidden min-w-0 flex-1 px-3.5 pb-2 text-xs text-slate-500 lg:pl-1.5 ${COLS}`}><span>Dự án</span><span>Giai đoạn đang mở · đã dùng / dự kiến</span><span>Quản lý</span><span>Hạn</span></div>
+          <div className={`hidden min-w-0 flex-1 px-3.5 pb-2 text-xs text-slate-500 lg:pl-1.5 ${COLS}`}><span>Dự án</span><span>Nhân sự</span><span>Giai đoạn đang mở · đã dùng / dự kiến</span><span className={wideOnly}>Quản lý</span><span className={wideOnly}>Hạn</span></div>
         </div>
         {!cfg.projects.length ? <div className="border-t border-slate-800 px-4 py-7 text-center text-sm text-slate-500">Chưa có dự án. Thêm dự án để nhân sự bắt đầu chấm công.</div>
           : !shown.length && <div className="border-t border-slate-800 px-4 py-7 text-center text-sm text-slate-500">Không có dự án khớp.</div>}
