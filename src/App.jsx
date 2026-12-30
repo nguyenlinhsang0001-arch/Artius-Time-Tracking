@@ -1,6 +1,12 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.96
+   ARTIUS — Quản lý giờ công theo dự án · v13.97
+   Mới ở v13.97 — KHUNG CHI TIẾT DỰ ÁN: MỘT CÂY BÚT SỬA HẾT, ĐỊNH MỨC DỄ ĐỌC .
+     · Cây bút mở một hộp: mã, tên, chủ đầu tư, quản lý, giờ dự kiến, hạn từng giai đoạn, lịch sử đổi hạn, Xoá dự án (features/ProjectFormDialog.jsx, thay ProjectScheduleDialog).
+     · Bảng: sắp xếp nhanh trên tiêu đề cột (mã, nhân sự, giờ, % dự kiến, hạn); nút + thêm nhân sự ở từng dòng, + thêm dự án cạnh tab; gỡ nhân sự hỏi có / không tại chỗ.
+     · Khung chi tiết xếp lại: thông tin → chấm công và giai đoạn → định mức → nhân sự.
+     · Định mức theo bộ phận: thanh giờ đã dùng so với vạch định mức (features/ProjectQuota.jsx, đọc artius_phase_detail như Dashboard). Trưởng phòng không thấy.
+     · Hộp đặt định mức: mỗi lần một giai đoạn, kéo thanh hoặc gõ số, quy ra giờ, báo còn / thừa bao nhiêu %. Không đổi database.
    Mới ở v13.96 — MỤC DỰ ÁN GỌN LẠI .
      · Mỗi dự án một dòng: giai đoạn đang mở kèm thanh giờ (vàng từ 80%, đỏ khi vượt), quản lý, hạn. Nhóm Đang chấm công / Đã đóng chuyển bằng tab; tab, tiêu đề cột và khung chi tiết dính theo khi cuộn.
      · Bấm dòng mở khung chi tiết: công tắc chấm công của dự án và từng giai đoạn, quản lý & hạn, nhân sự, hỗ trợ, định mức, sửa, xoá.
@@ -1747,7 +1753,7 @@ desc={me?.type === "admin" || (me?.type === "head" && tab === "sheet") ? "Giờ 
                 {/* v13.7 — trưởng phòng thấy đủ 3 tab con của Bảng công; Nhân sự và Giờ ngoài dự án chỉ xem, nhân sự phòng mình gồm cả trưởng phòng */}
                 {tab === "sheet" && me.type === "head" && headCfg && <SheetArea cfg={headDashCfg || headCfg} flash={flash}><AdminTimesheet cfg={headCfg} flash={flash} onDirtyChange={setSheetDirty} oneDept onSupport={supportSave} /></SheetArea>}
                 {/* v9.3 — trưởng phòng: Dự án (chỉ xem, thêm / gỡ nhân sự phòng mình) · Nhân sự (phòng mình, giao dự án; không xem tài khoản / mật khẩu) */}
-                {tab === "proj" && me.type === "head" && headCfg && <ReadOnlyView><Projects cfg={headCfg} saveCfg={headSave} flash={flash} onSupport={supportSave} /></ReadOnlyView>}
+                {tab === "proj" && me.type === "head" && headCfg && <ReadOnlyView><Projects cfg={headCfg} saveCfg={headSave} flash={flash} onSupport={supportSave} head /></ReadOnlyView>}
                 {tab === "emp" && me.type === "head" && headCfg && <Employees cfg={headCfg} saveCfg={headSave} flash={flash} limited />}
                 {/* v13.80 — trưởng phòng: Kế hoạch CHỈ XEM (lưới + Lịch sử). Không sửa, không chốt bản, không So với thực tế. */}
                 {tab === "plan" && me.type === "head" && planOn && <PlanPane cfg={cfg} flash={flash} viewer
