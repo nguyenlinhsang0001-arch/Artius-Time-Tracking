@@ -1,6 +1,6 @@
 /* ARTIUS TIME — giai đoạn ở tab Dự án.
    PhaseTag: chữ "P2 Thiết kế", dùng ở khung chi tiết, hộp sửa, định mức. Chỉ tô màu mã P1–P4, tránh xanh ngọc / vàng / đỏ của thanh giờ. [tối, sáng]
-   PhaseIcon: chỉ dùng trong bảng danh sách dự án. P1 búa đấu thầu, P2 bút thước, P3 cần cẩu, P4 búa sửa (ảnh anh Sang chọn).
+   PhaseIcon: chỉ dùng trong bảng danh sách dự án. P1 búa đấu thầu, P2 bút vẽ trên bản giấy, P3 cần cẩu, P4 búa sửa (ảnh anh Sang chọn).
    Icon là mặt nạ (mask) nên đổi màu được: trắng ở nền tối, đậm ở nền sáng. Rê chuột hiện mã và tên. */
 import React from "react";
 import { PHASES } from "../core/domain.jsx";

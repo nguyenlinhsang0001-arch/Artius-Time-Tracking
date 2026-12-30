@@ -216,14 +216,14 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
   const partsGrid = { gridTemplateColumns: `repeat(${Math.max(1, parts.length)}, minmax(0, 1fr))` };
   const stVar = { "--st": `${104 + Math.max(1, parts.length) * 38}px` };
   const StaffHead = ({ cls = "", head2 = false }) => (
-    <span className={`flex items-center gap-3 ${cls}`}><span className="w-12 shrink-0 text-right">{head2 ? <span className="flex justify-end">{sortBtn("n")}</span> : "Tổng"}</span>
-      <span className={`grid flex-1 ${partCls}`} style={partsGrid}>{parts.map((k) => <span key={k} className="truncate text-center" title={roleTitle(k) || k}>{k}</span>)}</span>{head2 && <span className="w-8 shrink-0" />}</span>
+    <span className={`flex items-center gap-3 ${cls}`}>{head2 && <span className="w-8 shrink-0" />}<span className="w-12 shrink-0 text-right">{head2 ? <span className="flex justify-end">{sortBtn("n")}</span> : "Tổng"}</span>
+      <span className={`grid flex-1 ${partCls}`} style={partsGrid}>{parts.map((k) => <span key={k} className="truncate text-center" title={roleTitle(k) || k}>{k}</span>)}</span></span>
   );
   const Staff = ({ p }) => {
     const team = teamOf(p).filter(isCounted), n = (k) => team.filter((e) => partOf(e) === k).length;
     return (
-      <span className="flex items-center gap-3 tabular-nums" data-team={team.length}><span className={`w-12 shrink-0 text-right text-base ${team.length ? "text-slate-100" : "text-amber-400"}`}>{team.length}</span>
-        <span className={`grid flex-1 ${partCls}`} style={partsGrid}>{parts.map((k) => <span key={k} data-part={k} className={`text-center text-sm ${n(k) ? "text-slate-300" : "text-slate-600"}`}>{n(k) || "·"}</span>)}</span><span className="hidden w-8 shrink-0 lg:block" /></span>
+      <span className="flex items-center gap-3 tabular-nums" data-team={team.length}><span className="hidden w-8 shrink-0 lg:block" /><span className={`w-12 shrink-0 text-right text-base ${team.length ? "text-slate-100" : "text-amber-400"}`}>{team.length}</span>
+        <span className={`grid flex-1 ${partCls}`} style={partsGrid}>{parts.map((k) => <span key={k} data-part={k} className={`text-center text-sm ${n(k) ? "text-slate-300" : "text-slate-600"}`}>{n(k) || "·"}</span>)}</span></span>
     );
   };
   /* hộp tên nhân sự khi rê chuột vào cột Nhân sự: chia theo bộ phận, đúng những người được đếm. Đặt ngoài bảng (portal) để không bị cắt. */
@@ -274,7 +274,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
     const below = quick.bottom + 350 < window.innerHeight;
     return createPortal(
       <div data-quick="" role="dialog" aria-label={`Thêm nhân sự vào ${p.name}`} className="fixed z-40 w-80 rounded-xl border border-slate-600 bg-slate-800 p-2 shadow-2xl"
-        style={{ left: Math.max(8, Math.min(window.innerWidth - 328, quick.x - 288)), ...(below ? { top: quick.bottom + 4 } : { bottom: Math.max(8, window.innerHeight - quick.top + 4) }) }}>
+        style={{ left: Math.max(8, Math.min(window.innerWidth - 328, quick.x)), ...(below ? { top: quick.bottom + 4 } : { bottom: Math.max(8, window.innerHeight - quick.top + 4) }) }}>
         <input autoFocus value={quick.q} onChange={(ev) => setQuick({ ...quick, q: ev.target.value })} placeholder="Tìm nhân sự" aria-label="Tìm nhân sự" className={`mb-1 ${inputCls}`} />
         <div className="max-h-[264px] overflow-y-auto">
           {cand.map((e) => { const on = inProj(e, p.id);
@@ -322,7 +322,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
         {/* nút + nằm ngoài nút của dòng (không lồng nút trong nút), canh theo đúng lưới cột */}
         {!readOnly && (
           <span className={`pointer-events-none absolute inset-y-0 left-7 right-0 hidden pl-1.5 pr-3.5 ${COLS}`}>
-            <span /><span className="flex justify-end">
+            <span /><span className="flex justify-start">
               <button type="button" data-quickbtn="" title="Thêm nhân sự" aria-label={`Thêm nhân sự vào ${p.name}`} aria-expanded={quick?.pid === p.id}
                 onClick={(ev) => { const b = ev.currentTarget.getBoundingClientRect(); setPeek(null); setQuick((c) => (c?.pid === p.id ? null : { pid: p.id, q: "", x: b.left, top: b.top, bottom: b.bottom })); }}
                 className={`pointer-events-auto flex h-8 w-8 items-center justify-center rounded-md ${quick?.pid === p.id ? "bg-teal-600 text-white" : teamOf(p).some(isCounted) ? "text-slate-500 hover:bg-slate-700 hover:text-teal-300" : "text-amber-400 hover:bg-slate-700"}`}><span><Plus size={16} /></span></button>
