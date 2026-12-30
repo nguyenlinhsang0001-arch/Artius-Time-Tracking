@@ -1,7 +1,7 @@
 /* ARTIUS TIME v11 — tách từ App.jsx, nội dung giữ nguyên. */
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "react";
 import {
-  Download, Plus, Trash2, Loader2, Lock, RotateCcw, Pencil, Check, X, Copy, Unlock, Eye, EyeOff, UserMinus, UserCheck, Upload,
+  Download, Plus, Trash2, Loader2, Lock, RotateCcw, Pencil, Check, X, Copy, Unlock, Eye, EyeOff, UserMinus, UserCheck, ChevronDown, ChevronRight, FileSpreadsheet,
 } from "lucide-react";
 import { fetchTsStamps } from "../data.js";
 import { accountsApi, normUsername, USERNAME_RE, PASSWORD_MIN } from "../auth.js";
@@ -66,10 +66,38 @@ export const copyText = async (text) => {
   } catch { return false; }
 };
 
-export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = null, limited = false }) {
+/* v13.95 — tên dự án trên một dòng: hiện đủ bao nhiêu tên thì hiện bấy nhiêu, phần còn lại ghi "+N" (không cắt giữa tên). */
+function ProjNames({ names }) {
+  const ref = useRef(null);
+  const key = names.join("|");
+  useLayoutEffect(() => {
+    const box = ref.current; if (!box) return;
+    const fit = () => {
+      const els = [...box.querySelectorAll("[data-nm]")], more = box.querySelector("[data-more]");
+      els.forEach((x) => { x.style.display = ""; });
+      more.textContent = "";
+      let n = els.length;
+      while (n > 0 && box.scrollWidth > box.clientWidth + 1) { n -= 1; els[n].style.display = "none"; more.textContent = n ? `+${els.length - n}` : ""; }
+    };
+    fit();
+    const ro = new ResizeObserver(fit); ro.observe(box);
+    return () => ro.disconnect();
+  }, [key]);
+  return (
+    <span ref={ref} className="flex min-w-0 flex-1 overflow-hidden whitespace-nowrap text-slate-400">
+      {names.map((n, i) => <span key={`${n}|${i}`} data-nm="">{i > 0 && <span className="px-1.5 text-slate-600">·</span>}{n}</span>)}
+      <span data-more="" className="pl-2 text-slate-300" />
+    </span>
+  );
+}
+
+export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = null, limited = false, task = null }) {
   /* v9.3 — limited = trưởng phòng: chỉ thấy nhân viên phòng mình (cfg đã lọc), chỉ giao / gỡ dự án; không xem tài khoản, mật khẩu,
      không thêm / sửa / xoá / cho nghỉ việc. Ghi qua hàm SQL artius_emp_projects_set (kiểm tra đúng phòng ban). */
-  const [sub, setSub] = useState("emp");              // tab con: emp | admin
+  /* v13.95 — một hàng tab: emp | sup | gone | admin | task. Tab Tác vụ (prop task) mở rồi thì giữ nguyên khi đổi tab; nhớ tab Tác vụ như trước. */
+  const [sub, setSub0] = useState(() => { try { return task && localStorage.getItem("artius.empTab") === "task" ? "task" : "emp"; } catch { return "emp"; } });
+  const [taskSeen, setTaskSeen] = useState(sub === "task");
+  const setSub = (t) => { setSub0(t); if (t === "task") setTaskSeen(true); try { localStorage.setItem("artius.empTab", t === "task" ? "task" : "emp"); } catch { /* bỏ qua */ } };
   const [q, setQ] = useState("");
   const [fDept, setFDept] = useState("");
   const [fStatus, setFStatus] = useState("");         // "" | none | active | locked
@@ -83,21 +111,20 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
   const [delDlg, setDelDlg] = useState(null);         // v8.5: { kind: "emp" | "orphan", e?, id, mode: "keep" | "purge", txt, info }
   const [goneHrs, setGoneHrs] = useState(null);       // v8.5: giờ công (mọi tháng) của người đã nghỉ { id: {...} }
   const [orphanHrs, setOrphanHrs] = useState(null);   // v8.5: giờ công còn lại của nhân sự đã xoá trước đây { id: {...} }
-  /* v6.9 (mẫu C) — sửa "Dự án đang tham gia" ngay trên danh sách: { kind: "add" | "copy", eid, x, y, q } */
-  const [pp, setPp] = useState(null);
-  /* v12.28 — điện thoại: không tự bật bàn phím khi mở bảng chọn, để danh sách không bị bàn phím che ngay từ đầu */
-  const isWide = !useIsMobile();
+  /* v13.95 — khung chi tiết bên phải (điện thoại: toàn màn hình): người đang mở, đang chọn thêm dự án hay không, ô tìm dự án */
+  const [selId, setSelId] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [pq, setPq] = useState("");
+  const [xlMenu, setXlMenu] = useState(false);
+  const lvFile = useRef(null);
+  const isWide = !useIsMobile();   // v12.28 — điện thoại: không tự bật bàn phím khi mở danh sách dự án
+  const openSide = (id) => { setSelId((c) => (c === id ? null : id)); setAdding(false); setPq(""); setShown({}); };
   useEffect(() => {
-    if (!pp) return;
-    const close = () => setPp(null);
-    const esc = (ev) => { if (ev.key === "Escape") setPp(null); };
-    /* v12.28 — chỉ đóng khi BỀ NGANG đổi (xoay máy, kéo cửa sổ). Trước đây đóng ở mọi lần resize, mà trên điện thoại
-       bàn phím ảo bật lên hoặc thanh địa chỉ co giãn khi cuộn đều đổi chiều cao và phát resize — bảng vừa mở đã tự tắt. */
-    const w0 = window.innerWidth;
-    const onResize = () => { if (window.innerWidth !== w0) close(); };
-    document.addEventListener("click", close); document.addEventListener("keydown", esc); window.addEventListener("resize", onResize);
-    return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", esc); window.removeEventListener("resize", onResize); };
-  }, [!!pp]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!xlMenu) return;
+    const close = () => setXlMenu(false);
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [xlMenu]);
   const projLabel = (p) => (p.code ? `[${p.code}] ${p.name}` : p.name);
   const empProjs = (e) => (Array.isArray(e.projects) ? e.projects : []).filter((pid) => cfg.projects.some((p) => p.id === pid));
   const setEmpProjs = (eid, list) => saveCfg({ ...cfg, employees: cfg.employees.map((x) => (x.id === eid ? { ...x, projects: list } : x)) });
@@ -110,11 +137,6 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
   const setAllProj = async (eid, on) => {
     const ok = await saveCfg({ ...cfg, employees: cfg.employees.map((x) => { if (x.id !== eid) return x; const { allProjects, ...rest } = x; return on ? { ...rest, allProjects: true } : rest; }) });   // eslint-disable-line no-unused-vars
     if (ok !== false) flash(on ? "Đã cho chấm vào tất cả dự án đang mở (kể cả dự án thêm sau)." : "Đã tắt Tất cả dự án — quay về danh sách dự án đã chọn.");
-  };
-  const openPp = (ev, kind, eid) => {
-    ev.stopPropagation();
-    const r = ev.currentTarget.getBoundingClientRect(), W = 320;
-    setPp({ kind, eid, q: "", x: Math.max(8, Math.min(window.innerWidth - W - 8, r.left)), y: r.bottom + 6, top: r.top });
   };
   const [pendingAcc, setPendingAcc] = useState(null); // tài khoản không gắn nhân sự chờ xác nhận xoá
 
@@ -273,6 +295,15 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
     return () => document.removeEventListener("keydown", h);
   }, [!!dlg]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // v13.95 — Esc đóng khung chi tiết (khi không có hộp nào đang mở đè lên)
+  const boxOpen = !!(dlg || resignDlg || delDlg || lvImport);
+  useEffect(() => {
+    if (!selId || boxOpen) return;
+    const h = (e) => { if (e.key === "Escape") setSelId(null); };
+    document.addEventListener("keydown", h);
+    return () => document.removeEventListener("keydown", h);
+  }, [selId, boxOpen]);
+
   /* Khoá / mở khoá: người bị khoá không đăng nhập được, giờ công đã chấm giữ nguyên */
   const toggleLock = async (a) => {
     if (busy) return;
@@ -430,7 +461,7 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
   };
 
   const panelCls = "rounded-xl border border-slate-800 bg-slate-900";
-  const COLS = "md:grid md:grid-cols-[72px_minmax(140px,210px)_170px_150px_110px_minmax(260px,1fr)_156px] md:items-center md:gap-3";
+  const COLS = "md:grid md:grid-cols-[minmax(150px,220px)_minmax(130px,220px)_minmax(0,1fr)_16px] md:items-center md:gap-4";
   // v7.3: nhãn cấp quyền (Nhân viên thì không hiện)
   const LV_CLS = { head: "border-sky-800 bg-sky-950 text-sky-300", bod: "border-violet-800 bg-violet-950 text-violet-300", admin: "border-teal-800 bg-teal-950 text-teal-300" };
   const lvBadge = (a) => { const k = accessOfAcc(a); return k === "emp" ? null : <span className={`rounded border px-1.5 py-0.5 text-[10px] ${LV_CLS[k]}`}>{accessLabel(k)}</span>; };
@@ -444,144 +475,186 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
   );
   const sqBtn = "flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-slate-800 text-slate-400 hover:border-slate-600 hover:text-slate-100";
 
-  /* ---------------- tab con Nhân sự ---------------- */
+  /* ---------------- tab con Nhân sự ----------------
+     v13.95 — mỗi người một dòng: tên · vai trò và cấp · dự án đang mở. Màu chỉ dùng cho chỗ cần chú ý. Bấm dòng mở khung chi tiết. */
+  const showAcc = !limited && !readOnly;
+  const amberTag = "rounded border border-amber-800 px-1.5 py-0.5 text-[11px] text-amber-400";
+  const roleText = (e) => (e.role ? roleInfo(e.role)?.name || roleLabel(e.role) || e.role : "Không phân vai trò");
+  const lackLevel = (e) => !limited && !e.level && roleLevels(cfg, e.role).length > 0;
+  const accTag = (e) => {
+    if (!showAcc || accounts === null) return null;
+    const k = statusOf(e);
+    return k === "locked" ? lockedBadge : k === "none" ? <span className={amberTag}>Chưa có tài khoản</span> : null;
+  };
+  const projOf = (pid) => cfg.projects.find((x) => x.id === pid);
   const empRow = (e) => {
-    const a = accByEmp.get(e.id);
-    const dim = a?.disabled ? "text-slate-500" : "";
-    const roleTag = e.role ? <>
-      <span className="rounded border border-slate-700 px-1.5 py-0.5 font-mono text-[10px] text-teal-300">{roleLabel(e.role) || e.role}</span>
-      {/* v13.82 — cấp hiện tại; vai trò có danh sách cấp mà người này chưa có cấp thì nhắc */}
-      {!limited && (e.level ? <span className="ml-1 rounded border border-sky-900 px-1.5 py-0.5 font-mono text-[10px] text-sky-300" title="Cấp hiện tại">{e.level}</span>
-        : roleLevels(cfg, e.role).length > 0 && <span className="ml-1 rounded border border-dashed border-amber-800 px-1.5 py-0.5 text-[10px] text-amber-400">chưa có cấp</span>)}
-    </> : null;
-    /* v12.17 — người không tính vào Kế hoạch nguồn lực (vd đang thử việc): hiện nhãn, bấm để bật lại */
-    const roleEl = e.noPlan ? (
-      <span className="inline-flex flex-wrap items-center gap-1">{roleTag}
-        <button type="button" onClick={() => setNoPlan(e.id, false)} title="Đang không tính vào Kế hoạch nguồn lực — bấm để tính lại"
-          className="ro-static rounded border border-amber-800 bg-amber-950 px-1.5 py-0.5 text-[10px] text-amber-300">Không tính KH</button>
-      </span>
-    ) : roleTag;
-    // v6.9 (mẫu C): chip dự án có ✕ để gỡ; "+ Dự án" mở danh sách tích chọn
-    const mine = empProjs(e);
-    const projEl = e.allProjects ? (
-      <span className="inline-flex h-8 items-center gap-1 rounded-md border border-teal-700 bg-teal-950 pl-2.5 text-xs font-medium text-teal-200">
-        <Check size={13} /> Tất cả dự án
-        <button onClick={() => setAllProj(e.id, false)} title="Tắt — quay về chọn từng dự án" aria-label="Tắt Tất cả dự án"
-          className="ro-hide flex h-7 w-7 items-center justify-center rounded text-teal-400 hover:bg-rose-950 hover:text-rose-300"><X size={13} /></button>
-      </span>
-    ) : (
-      <>
-        {mine.map((pid) => { const p = cfg.projects.find((x) => x.id === pid);
-          return (
-            <span key={pid} className={`inline-flex h-8 items-center gap-1 rounded-md border pl-2 text-xs ${p.active ? "border-teal-900 bg-teal-950 text-teal-200" : "border-slate-700 text-slate-500"}`}>
-              {projLabel(p)}{!p.active && " (đã đóng)"}
-              <button onClick={() => setEmpProjs(e.id, mine.filter((x) => x !== pid))} title="Gỡ dự án" aria-label={`Gỡ ${p.name}`}
-                className="flex h-7 w-7 items-center justify-center rounded text-teal-400 hover:bg-rose-950 hover:text-rose-300"><X size={13} /></button>
-            </span>
-          ); })}
-        <button onClick={() => setAllProj(e.id, true)} title="Cho chấm vào mọi dự án đang mở, kể cả dự án thêm sau" className="ro-hide h-8 rounded-md border border-dashed border-slate-700 px-2.5 text-xs text-slate-400 hover:border-teal-600 hover:text-teal-300">Tất cả</button>
-        <button onClick={(ev) => openPp(ev, "add", e.id)} className="ro-hide h-8 rounded-md border border-dashed border-slate-700 px-2.5 text-xs text-slate-400 hover:border-teal-600 hover:text-teal-300">+ Dự án</button>
-      </>
-    );
-    const btns = limited ? <div /> : (
-      <div className="flex shrink-0 justify-end gap-1">
-        {a && accBtns(a, e.name)}
-        <button onClick={() => openEdit(e)} title="Sửa" className={iconBtn}><Pencil size={14} /></button>
-        <button onClick={() => setResignDlg({ e, date: fmt(new Date()) })} title="Nghỉ việc — khoá tài khoản, chuyển sang tab Nghỉ việc, giữ giờ công" aria-label="Nghỉ việc"
-          className={`ro-hide ${iconBtn} hover:border-amber-700 hover:text-amber-400`}><UserMinus size={14} /></button>
-        <button onClick={() => openDel(e)} title="Xoá" className={`${iconBtn} hover:border-rose-800 hover:text-rose-400`}><Trash2 size={14} /></button>
-      </div>
-    );
+    const open = empProjs(e).map(projOf).filter((p) => p.active);
     return (
-      <div key={e.id} className="border-b border-slate-800 px-3 py-2 text-sm hover:bg-slate-800/40 md:px-3.5">
-        {/* desktop: một dòng 7 cột */}
-        <div className={`hidden min-h-[36px] ${COLS}`}>
-          <div className={`font-mono text-xs ${dim || "text-slate-400"}`}>{e.code || "—"}</div>
-          <div className={`min-w-0 break-words ${dim || "text-slate-100"}`}>{e.name}</div>
-          <div className="min-w-0">{roleEl || none}</div>
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            {limited ? none : a ? <><span className="break-all font-mono text-xs text-slate-300">{a.username}</span>{lvBadge(a)}{a.disabled && lockedBadge}</> : <span className="text-slate-600">Chưa có</span>}
-          </div>
-          <div>{limited ? none : <PasswordCell value={a?.password} shown={!!shown[a?.id]} onToggle={() => toggleShown(a.id)} />}</div>
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">{projEl}</div>
-          {btns}
-        </div>
-        {/* mobile: thẻ */}
-        <div className="md:hidden">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              {e.code && <div className="font-mono text-[11px] text-slate-500">{e.code}</div>}
-              <div className={`break-words ${dim || "text-slate-100"}`}>{e.name}</div>
-            </div>
-            {btns}
-          </div>
-          {roleEl && <div className="mt-1.5 flex flex-wrap gap-1.5">{roleEl}</div>}
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">{projEl}</div>
-          {a && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="break-all font-mono text-xs text-slate-300">{a.username}</span>
-              <PasswordCell value={a.password} shown={!!shown[a.id]} onToggle={() => toggleShown(a.id)} />
-              {lvBadge(a)}{a.disabled && lockedBadge}
-            </div>
-          )}
-        </div>
-      </div>
+      <button key={e.id} type="button" onClick={() => openSide(e.id)} aria-expanded={selId === e.id}
+        className={`block w-full border-t border-slate-800 px-3.5 py-2.5 text-left text-sm ${selId === e.id ? "bg-slate-800" : "hover:bg-slate-800/40"} ${COLS}`}>
+        <span className="block min-w-0">
+          <span className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${accByEmp.get(e.id)?.disabled ? "text-slate-500" : "text-slate-100"}`}>{e.name} {accTag(e)}</span>
+          {e.code && <span className="block text-xs text-slate-500">{e.code}</span>}
+        </span>
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-slate-400">
+          <span>{roleText(e)}{!limited && e.level ? <span className="text-slate-500"> · {e.level}</span> : ""}</span>
+          {lackLevel(e) && <span className={amberTag}>Chưa có cấp</span>}
+          {e.noPlan && <span className={amberTag}>Không tính KH</span>}
+        </span>
+        <span className="mt-1 flex min-w-0 items-baseline gap-3 text-[13px] md:mt-0">
+          {e.allProjects ? <span className="text-slate-300">Tất cả dự án</span>
+            : open.length ? <><span className="w-14 shrink-0 text-slate-300">{open.length} dự án</span><ProjNames names={open.map((p) => p.name)} /></>
+            : <span className="text-amber-400">Chưa giao dự án</span>}
+        </span>
+        <span className="hidden text-slate-600 md:block"><ChevronRight size={16} /></span>
+      </button>
     );
   };
+
+  /* khung chi tiết một người */
+  const sel = sub === "emp" ? actList.find((e) => e.id === selId) || null : null;
+  const sideBtn = "flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-slate-100";
+  const tick = (on) => <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border ${on ? "border-teal-600 bg-teal-600 text-white" : "border-slate-600"}`}>{on && <Check size={12} />}</span>;
+  const sidePanel = sel && (() => {
+    const e = sel, a = accByEmp.get(e.id), mine = empProjs(e);
+    const open = mine.map(projOf).filter((p) => p.active), closed = mine.map(projOf).filter((p) => !p.active);
+    const kwp = norm(pq.trim());
+    const pick = adding ? cfg.projects.filter((p) => p.active && (!kwp || norm(`${p.code || ""} ${p.name} ${p.client || ""}`).includes(kwp))) : [];
+    const pRow = (p) => (
+      <div key={p.id} className="flex min-h-[40px] items-center gap-2 text-[13px]">
+        <span className="w-[72px] shrink-0 break-words text-slate-500">{p.code}</span>
+        <span className={`min-w-0 flex-1 ${p.active ? "text-slate-200" : "text-slate-500"}`}>{p.name}</span>
+        <button type="button" onClick={() => setEmpProjs(e.id, mine.filter((x) => x !== p.id))} title="Gỡ dự án" aria-label={`Gỡ ${p.name}`} className={`${sideBtn} hover:text-rose-300`}><X size={14} /></button>
+      </div>
+    );
+    const wideBtn = "flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-slate-300 hover:bg-slate-800";
+    return (
+      <aside aria-label="Chi tiết nhân sự" className="fixed inset-0 z-50 overflow-y-auto bg-slate-900 lg:sticky lg:inset-auto lg:top-5 lg:z-10 lg:max-h-[calc(100vh-40px)] lg:w-[380px] lg:shrink-0 lg:rounded-xl border-slate-800 lg:border">
+        <div className="flex items-start justify-between gap-2 border-b border-slate-800 px-4 py-3">
+          <div className="min-w-0">
+            <h4 className="break-words text-base font-semibold text-slate-50">{e.name}</h4>
+            <div className="text-xs text-slate-400">{[e.code, roleText(e), !limited && e.level].filter(Boolean).join(" · ")}</div>
+            {e.noPlan && <button type="button" onClick={() => setNoPlan(e.id, false)} title="Bấm để tính lại vào Kế hoạch nguồn lực" className={`ro-static mt-1.5 ${amberTag}`}>Không tính KH</button>}
+          </div>
+          <div className="flex shrink-0">
+            {!limited && <button type="button" onClick={() => openEdit(e)} title="Sửa hồ sơ" aria-label="Sửa hồ sơ" className={sideBtn}><Pencil size={15} /></button>}
+            {/* X bọc trong span: chế độ chỉ xem (BOD) ẩn mọi nút có icon X nằm trực tiếp */}
+            <button type="button" onClick={() => setSelId(null)} title="Đóng" aria-label="Đóng" className={sideBtn}><span><X size={17} /></span></button>
+          </div>
+        </div>
+        <div className="border-b border-slate-800 px-4 py-3">
+          <div className="flex min-h-[36px] items-center justify-between gap-2">
+            <span className="text-[13px] font-medium text-slate-200">Dự án đang tham gia</span>
+            {!e.allProjects && <button type="button" onClick={() => { setAdding(!adding); setPq(""); }} className="ro-hide inline-flex h-9 items-center gap-1 rounded-md px-2 text-[13px] text-teal-300 hover:bg-slate-800">{adding ? "Xong" : <><Plus size={14} /> Thêm</>}</button>}
+          </div>
+          <button type="button" role="checkbox" aria-checked={!!e.allProjects} onClick={() => { setAllProj(e.id, !e.allProjects); setAdding(false); }} title="Chấm được mọi dự án đang mở, kể cả dự án thêm sau"
+            className={`flex min-h-[40px] w-full items-center gap-2.5 text-left text-[13px] text-slate-400 hover:text-slate-200 ${e.allProjects ? "ro-static" : "ro-hide"}`}>{tick(!!e.allProjects)} Tất cả dự án đang mở</button>
+          {!e.allProjects && (adding ? (
+            <>
+              <input autoFocus={isWide} value={pq} onChange={(ev) => setPq(ev.target.value)} placeholder="Tìm dự án" className={`mb-1 ${inputCls}`} />
+              {pick.map((p) => { const on = mine.includes(p.id);
+                return (
+                  <button key={p.id} type="button" role="checkbox" aria-checked={on} onClick={() => setEmpProjs(e.id, on ? mine.filter((x) => x !== p.id) : [...mine, p.id])}
+                    className="flex min-h-[40px] w-full items-center gap-2.5 rounded-md px-1 text-left text-[13px] text-slate-200 hover:bg-slate-800">
+                    {tick(on)}<span className="w-[68px] shrink-0 break-words text-slate-500">{p.code}</span><span className="min-w-0 flex-1">{p.name}</span>
+                  </button>
+                ); })}
+              {!pick.length && <div className="py-3 text-[13px] text-slate-500">Không có dự án khớp.</div>}
+            </>
+          ) : (
+            <>
+              {open.map(pRow)}
+              {!open.length && <div className="py-2 text-[13px] text-amber-400">Chưa giao dự án.</div>}
+              {closed.length > 0 && (
+                <div className="mt-2 border-t border-slate-800 pt-2">
+                  <div className="flex min-h-[36px] items-center justify-between text-[13px] text-slate-500">
+                    <span>Dự án đã đóng: {closed.length}</span>
+                    <button type="button" onClick={() => setEmpProjs(e.id, open.map((p) => p.id))} className="ro-hide h-9 rounded-md px-2 text-slate-300 hover:bg-slate-800">Gỡ hết</button>
+                  </div>
+                  {closed.map(pRow)}
+                </div>
+              )}
+            </>
+          ))}
+        </div>
+        {showAcc && (
+          <div className="border-b border-slate-800 px-4 py-3">
+            <div className="mb-2 flex flex-wrap items-center gap-2 text-[13px] font-medium text-slate-200">Tài khoản {a && lvBadge(a)} {accTag(e)}</div>
+            {accounts === null ? <Loader2 className="animate-spin text-slate-500" size={15} />
+              : a ? (
+                <>
+                  <div className="flex min-h-[36px] items-center gap-2 text-[13px]"><span className="w-[110px] shrink-0 text-slate-500">Tên đăng nhập</span><span className="min-w-0 break-all text-slate-200">{a.username}</span></div>
+                  <div className="flex min-h-[36px] items-center gap-2 text-[13px]"><span className="w-[110px] shrink-0 text-slate-500">Mật khẩu</span><span className="min-w-0 flex-1 break-all text-slate-200">{!a.password ? "—" : shown[a.id] ? a.password : "••••••"}</span>
+                    {a.password && <button type="button" onClick={() => toggleShown(a.id)} aria-label={shown[a.id] ? "Ẩn mật khẩu" : "Hiện mật khẩu"} className={sideBtn}>{shown[a.id] ? <EyeOff size={15} /> : <Eye size={15} />}</button>}</div>
+                  <div className="mt-1 grid grid-cols-2 gap-2">
+                    <button type="button" onClick={() => copyAccount(a, e.name)} className={btnGhost}><Copy size={14} /> Chép</button>
+                    <button type="button" onClick={() => toggleLock(a)} disabled={busy} className={`${btnGhost} disabled:opacity-50`}>{a.disabled ? <Unlock size={14} /> : <Lock size={14} />} {a.disabled ? "Mở khoá" : "Khoá"}</button>
+                  </div>
+                </>
+              ) : <button type="button" onClick={() => openEdit(e)} className={`w-full ${btnGhost}`}>Tạo tài khoản</button>}
+          </div>
+        )}
+        {showAcc && (
+          <div className="p-2">
+            <button type="button" onClick={() => setResignDlg({ e, date: fmt(new Date()) })} className={wideBtn}><UserMinus size={15} /> Chuyển sang Nghỉ việc</button>
+            <button type="button" onClick={() => openDel(e)} className={`${wideBtn} hover:text-rose-300`}><Trash2 size={15} /> Xoá nhân sự</button>
+          </div>
+        )}
+      </aside>
+    );
+  })();
+
+  const xlItem = "flex min-h-[44px] w-full items-center rounded-md px-3 text-left text-sm text-slate-300 hover:bg-slate-800";
   const empTab = (
-    <div className={panelCls}>
-      <div className="grid grid-cols-2 gap-2 p-3 xl:grid-cols-[minmax(200px,1fr)_200px_200px_auto_auto]">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm theo tên, mã, vai trò, tên đăng nhập" className={`col-span-2 xl:col-span-1 ${inputCls}`} />
-        <select value={fDept} onChange={(e) => setFDept(e.target.value)} className={selectCls}>
+    <div className="flex items-start gap-3 md:gap-4">
+    <div className={`min-w-0 flex-1 ${panelCls}`}>
+      <div className="flex flex-wrap gap-2 p-3">
+        <div className="min-w-[190px] flex-1"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={showAcc ? "Tìm tên, mã, vai trò, tài khoản" : "Tìm tên, mã, vai trò"} className={inputCls} /></div>
+        <div className="min-w-[140px] flex-1 md:w-[160px] md:flex-none"><select value={fDept} onChange={(e) => setFDept(e.target.value)} aria-label="Phòng ban" className={selectCls}>
           <option value="">Mọi phòng ban</option>
           {deptOrder.map((d) => <option key={d}>{d}</option>)}
-        </select>
-        {!limited && <>
-        <select value={fStatus} onChange={(e) => setFStatus(e.target.value)} className={selectCls}>
+        </select></div>
+        {showAcc && <>
+        <div className="min-w-[140px] flex-1 md:w-[170px] md:flex-none"><select value={fStatus} onChange={(e) => setFStatus(e.target.value)} aria-label="Tài khoản" className={selectCls}>
           <option value="">Mọi tài khoản</option>
           <option value="none">Chưa có tài khoản</option>
           <option value="active">Đang dùng</option>
           <option value="locked">Đã khoá</option>
-        </select>
-        <button onClick={exportAccounts} className={`whitespace-nowrap ${btnGhost}`}><Download size={14} /> Xuất tài khoản</button>
+        </select></div>
+        {/* v13.95 — gom 3 nút Excel (xuất tài khoản, mẫu cấp bậc, nhập cấp bậc của v13.82) vào một menu */}
+        <div className="relative">
+          <button type="button" onClick={(ev) => { ev.stopPropagation(); setXlMenu(!xlMenu); }} aria-expanded={xlMenu} className={btnGhost}><FileSpreadsheet size={15} /> Excel <ChevronDown size={14} /></button>
+          {xlMenu && (
+            <div className="absolute left-0 z-20 mt-1 w-60 rounded-lg border border-slate-700 bg-slate-900 p-1 shadow-2xl xl:left-auto xl:right-0">
+              <button type="button" onClick={exportAccounts} className={xlItem}>Xuất tài khoản</button>
+              <button type="button" onClick={async () => { try { const { exportLevelTemplate } = await import("./levelExcel.js"); await exportLevelTemplate(cfg); } catch (x) { flash(`Chưa xuất được — ${x.message}`, "err"); } }} className={xlItem}>Tải file mẫu cấp bậc</button>
+              <button type="button" onClick={() => lvFile.current?.click()} className={xlItem}>Nhập cấp bậc từ Excel</button>
+            </div>
+          )}
+          <input ref={lvFile} type="file" accept=".xlsx,.xls" className="hidden" onChange={async (ev) => {
+            const file = ev.target.files?.[0]; ev.target.value = "";
+            if (!file) return;
+            try { const { readLevelFile } = await import("./levelExcel.js"); setLvImport(await readLevelFile(file, cfg)); }
+            catch (x) { flash(`Không đọc được file — ${x.message}`, "err"); }
+          }} />
+        </div>
         <button onClick={openAdd} className={`whitespace-nowrap ${btnPrimary}`}><Plus size={14} /> Thêm nhân sự</button>
         </>}
-        {/* v13.82 — cấp bậc qua Excel: tải mẫu, HR điền, tải lên một lần */}
-        {!limited && !readOnly && (
-          <div className="col-span-2 flex flex-wrap items-center gap-2 text-xs text-slate-500 xl:col-span-5">
-            <span>Cấp bậc năng lực:</span>
-            <button onClick={async () => { try { const { exportLevelTemplate } = await import("./levelExcel.js"); await exportLevelTemplate(cfg); } catch (x) { flash(`Chưa xuất được — ${x.message}`, "err"); } }}
-              className={`whitespace-nowrap ${btnGhost}`}><Download size={14} /> Tải file mẫu</button>
-            <label className={`cursor-pointer whitespace-nowrap ${btnGhost}`}>
-              <Upload size={14} /> Nhập từ Excel
-              <input type="file" accept=".xlsx,.xls" className="hidden" onChange={async (ev) => {
-                const file = ev.target.files?.[0]; ev.target.value = "";
-                if (!file) return;
-                try { const { readLevelFile } = await import("./levelExcel.js"); setLvImport(await readLevelFile(file, cfg)); }
-                catch (x) { flash(`Không đọc được file — ${x.message}`, "err"); }
-              }} />
-            </label>
-            <span>{cfg.employees.filter((e) => !e.resignedAt && e.level).length}/{cfg.employees.filter((e) => !e.resignedAt).length} người đã có cấp</span>
-          </div>
-        )}
       </div>
-      <div className="px-3.5 pb-2.5 text-xs text-slate-500">
-        {visible.length === actList.length ? `${visible.length} nhân sự` : `${visible.length} / ${actList.length} nhân sự`}
-      </div>
-      <div className={`hidden border-y border-slate-800 px-3.5 py-2 text-[11px] uppercase tracking-wider text-slate-500 ${COLS}`}>
-        <div>Mã NV</div><div>Họ và tên</div><div>Vai trò</div><div>Tên đăng nhập</div><div>Mật khẩu</div><div>Dự án đang tham gia</div><div></div>
-      </div>
-      {actList.length === 0 ? <div className="px-4 py-7 text-center text-sm text-slate-500">Chưa có nhân sự.</div>
-        : groups.length === 0 ? <div className="px-4 py-7 text-center text-sm text-slate-500">Không có nhân sự khớp bộ lọc.</div>
+      {visible.length !== actList.length && <div className="px-3.5 pb-2 text-xs text-slate-500">{visible.length} / {actList.length} nhân sự</div>}
+      <div className={`hidden px-3.5 pb-2 text-xs text-slate-500 ${COLS}`}><span>Nhân sự</span><span>{limited ? "Vai trò" : "Vai trò · cấp"}</span><span>Dự án đang tham gia</span></div>
+      {actList.length === 0 ? <div className="border-t border-slate-800 px-4 py-7 text-center text-sm text-slate-500">Chưa có nhân sự.</div>
+        : groups.length === 0 ? <div className="border-t border-slate-800 px-4 py-7 text-center text-sm text-slate-500">Không có nhân sự khớp bộ lọc.</div>
         : groups.map((g) => (
           <React.Fragment key={g.dept}>
-            <div className="sticky top-0 z-10 mx-2 mb-0.5 mt-2.5 flex items-center justify-between gap-2 rounded-md border border-slate-700 bg-[#1a2740] px-2.5 py-2 text-xs uppercase tracking-wider text-slate-100">
-              <span className="min-w-0 truncate">{g.dept}</span>
-              <span className="shrink-0 font-mono tracking-normal text-slate-400">{g.list.length}</span>
+            <div className="flex items-baseline gap-2 border-t border-slate-800 bg-slate-950 px-3.5 py-2 text-[13px] font-medium text-slate-300">
+              {g.dept}<span className="font-normal text-slate-500">{g.list.length}</span>
             </div>
             {g.list.map(empRow)}
           </React.Fragment>
         ))}
+    </div>
+    {sidePanel}
     </div>
   );
 
@@ -937,73 +1010,33 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
 
   return (
     <div className="space-y-3 md:space-y-4">
-      <div className="inline-flex max-w-full gap-1 overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-1">
-        {lvImport && (
-          <ConfirmDialog open tone="ok" cancelLabel="Huỷ"
-            title={lvImport.next ? "Nhập cấp bậc từ Excel?" : "Chưa nhập được file cấp bậc"}
-            desc={<div className="max-h-[50vh] space-y-2 overflow-y-auto text-left text-[13px]">
-              {lvImport.roleChanges.length > 0 && <div><b>Danh sách cấp ({lvImport.roleChanges.length} vai trò):</b>{lvImport.roleChanges.map((x) => <div key={x.id} className="font-mono text-xs">{x.id}: {x.from.join(", ") || "—"} → {x.to.join(", ") || "—"}</div>)}</div>}
-              {lvImport.empChanges.length > 0 && <div><b>Cấp nhân sự ({lvImport.empChanges.length} người):</b>{lvImport.empChanges.map((x, i) => <div key={i} className="text-xs">{x.name}: {x.from || "chưa có"} → <b>{x.to}</b> {x.since ? `từ ${x.since.split("-").reverse().join("/")}` : "từ trước"}</div>)}</div>}
-              {!lvImport.roleChanges.length && !lvImport.empChanges.length && <div>File không có thay đổi nào.</div>}
-              {lvImport.errors.length > 0 && <div className="text-rose-300"><b>{lvImport.errors.length} dòng lỗi (bỏ qua):</b>{lvImport.errors.map((x, i) => <div key={i} className="text-xs">{x}</div>)}</div>}
-            </div>}
-            confirmLabel={lvImport.next && (lvImport.roleChanges.length || lvImport.empChanges.length) ? "Nhập" : "Đóng"}
-            onConfirm={lvImport.next && (lvImport.roleChanges.length || lvImport.empChanges.length) ? applyLvImport : () => setLvImport(null)}
-            onCancel={() => setLvImport(null)} />
-        )}
-        {[["emp", "Nhân sự", actList.length], ["gone", "Nhân sự nghỉ việc", goneList.length], ...(onSupport ? [["sup", "Hỗ trợ dự án", supportList(cfg).filter((x) => x.until >= fmt(new Date())).length]] : []), ["admin", "Tài khoản BOD / Admin", loose.length]].filter(([k]) => !limited || k === "emp").map(([k, l, n]) => (
-          <button key={k} onClick={() => setSub(k)}
-            className={`h-9 whitespace-nowrap rounded-md px-4 text-sm ${sub === k ? "bg-slate-800 font-medium text-slate-50" : "text-slate-400 hover:text-slate-200"}`}>
-            {l}<span className="ml-1.5 font-mono text-xs text-slate-500">{n}</span>
+      {lvImport && (
+        <ConfirmDialog open tone="ok" cancelLabel="Huỷ"
+          title={lvImport.next ? "Nhập cấp bậc từ Excel?" : "Chưa nhập được file cấp bậc"}
+          desc={<div className="max-h-[50vh] space-y-2 overflow-y-auto text-left text-[13px]">
+            {lvImport.roleChanges.length > 0 && <div><b>Danh sách cấp ({lvImport.roleChanges.length} vai trò):</b>{lvImport.roleChanges.map((x) => <div key={x.id} className="font-mono text-xs">{x.id}: {x.from.join(", ") || "—"} → {x.to.join(", ") || "—"}</div>)}</div>}
+            {lvImport.empChanges.length > 0 && <div><b>Cấp nhân sự ({lvImport.empChanges.length} người):</b>{lvImport.empChanges.map((x, i) => <div key={i} className="text-xs">{x.name}: {x.from || "chưa có"} → <b>{x.to}</b> {x.since ? `từ ${x.since.split("-").reverse().join("/")}` : "từ trước"}</div>)}</div>}
+            {!lvImport.roleChanges.length && !lvImport.empChanges.length && <div>File không có thay đổi nào.</div>}
+            {lvImport.errors.length > 0 && <div className="text-rose-300"><b>{lvImport.errors.length} dòng lỗi (bỏ qua):</b>{lvImport.errors.map((x, i) => <div key={i} className="text-xs">{x}</div>)}</div>}
+          </div>}
+          confirmLabel={lvImport.next && (lvImport.roleChanges.length || lvImport.empChanges.length) ? "Nhập" : "Đóng"}
+          onConfirm={lvImport.next && (lvImport.roleChanges.length || lvImport.empChanges.length) ? applyLvImport : () => setLvImport(null)}
+          onCancel={() => setLvImport(null)} />
+      )}
+      <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl border border-slate-800 bg-slate-900 p-1 md:w-fit">
+        {[["emp", "Nhân sự", actList.length], ...(onSupport ? [["sup", "Hỗ trợ dự án", supportList(cfg).filter((x) => x.until >= fmt(new Date())).length]] : []), ["gone", "Nghỉ việc", goneList.length], ["admin", "Tài khoản BOD / Admin", loose.length], ...(task ? [["task", "Tác vụ", null]] : [])].filter(([k]) => !limited || k === "emp").map(([k, l, n]) => (
+          <button key={k} onClick={() => setSub(k)} aria-pressed={sub === k}
+            className={`min-h-[40px] whitespace-nowrap rounded-lg px-4 text-sm font-medium ${sub === k ? "bg-teal-950 text-teal-300" : "text-slate-400 hover:text-slate-200"}`}>
+            {l}{n !== null && <span className="ml-1.5 text-xs font-normal opacity-70">{n}</span>}
           </button>
         ))}
       </div>
 
-      {sub === "emp" ? empTab : sub === "gone" ? goneTab : sub === "sup" ? <SupportPanel cfg={cfg} onSupport={onSupport} readOnly={readOnly} /> : adminTab}
+      {sub === "emp" ? empTab : sub === "gone" ? goneTab : sub === "sup" ? <SupportPanel cfg={cfg} onSupport={onSupport} readOnly={readOnly} /> : sub === "admin" ? adminTab : null}
+      {task && taskSeen && <div className={sub === "task" ? "" : "hidden"}>{task}</div>}
       {formDlg}
       {resignBox}
       {delBox}
-
-      {/* v6.9 (mẫu C) — popover chọn dự án / chép dự án từ người khác */}
-      {pp && (() => {
-        const e = cfg.employees.find((x) => x.id === pp.eid); if (!e) return null;
-        const mine = empProjs(e), kw = norm(pp.q.trim());
-        const field = (
-          <input autoFocus={isWide} value={pp.q} onChange={(ev) => setPp({ ...pp, q: ev.target.value })} placeholder={pp.kind === "add" ? "Tìm dự án (gõ không dấu được)" : "Tìm người"}
-            className={inputCls} />
-        );
-        let body;
-        if (pp.kind === "add") {
-          const list = cfg.projects.filter((p) => (p.active || mine.includes(p.id)) && (!kw || norm(`${p.code || ""} ${p.name} ${p.client || ""}`).includes(kw)));
-          body = list.length ? list.map((p) => { const on = mine.includes(p.id);
-            return (
-              <button key={p.id} onClick={() => setEmpProjs(e.id, on ? mine.filter((x) => x !== p.id) : [...mine, p.id])}
-                className="flex min-h-[40px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-slate-200 hover:bg-slate-800">
-                <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border ${on ? "border-teal-600 bg-teal-600 text-white" : "border-slate-600"}`}>{on && <Check size={12} />}</span>
-                {projLabel(p)}{!p.active && <span className="text-xs text-slate-500">(đã đóng)</span>}
-              </button>
-            ); }) : <div className="px-3 py-3 text-sm text-slate-500">Không có dự án khớp.</div>;
-        } else {
-          const list = cfg.employees.filter((x) => x.id !== e.id && !isResigned(x) && !x.allProjects && empProjs(x).length && (!kw || norm(`${x.name} ${x.code || ""}`).includes(kw)));
-          body = list.length ? list.map((x) => (
-            <button key={x.id} onClick={() => { setEmpProjs(e.id, [...empProjs(x)]); setPp(null); flash(`Đã chép ${empProjs(x).length} dự án từ ${x.name} cho ${e.name}.`); }}
-              className="block w-full rounded-md px-2.5 py-2 text-left hover:bg-slate-800">
-              <div className="text-sm text-slate-200">{x.name}</div>
-              <div className="text-xs text-slate-500">{empProjs(x).map((pid) => projLabel(cfg.projects.find((p) => p.id === pid))).join(", ")}</div>
-            </button>
-          )) : <div className="px-3 py-3 text-sm text-slate-500">Chưa có ai được giao dự án.</div>;
-        }
-        const below = pp.y + 380 < window.innerHeight;
-        return (
-          <div onClick={(ev) => ev.stopPropagation()} className="fixed z-50 w-[320px] rounded-xl border border-slate-700 bg-slate-950 p-1.5 shadow-2xl"
-            style={below ? { left: pp.x, top: pp.y } : { left: pp.x, bottom: window.innerHeight - pp.top + 6 }}>
-            {pp.kind === "copy" && <div className="px-2.5 pb-1 pt-1.5 text-[11px] uppercase tracking-wider text-slate-500">Chép dự án từ người khác → {e.name}</div>}
-            <div className="p-1">{field}</div>
-            <div className="max-h-72 overflow-y-auto">{body}</div>
-            {pp.kind === "add" && <div className="flex justify-end p-1"><button onClick={() => setPp(null)} className={`${btnPrimary} h-9`}>Xong</button></div>}
-          </div>
-        );
-      })()}
 
       <ConfirmDialog
         open={!!pendingDel}

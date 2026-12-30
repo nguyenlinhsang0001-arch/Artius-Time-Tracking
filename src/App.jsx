@@ -1,6 +1,11 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.94
+   ARTIUS — Quản lý giờ công theo dự án · v13.95
+   Mới ở v13.95 — MỤC NHÂN SỰ GỌN LẠI, XOÁ ĐƯỢC ĐỢT HỖ TRỢ ĐÃ XONG .
+     · Nhân sự: mỗi người một dòng (tên, vai trò · cấp, dự án đang mở); bấm dòng mở khung chi tiết để giao / gỡ dự án, tài khoản, nghỉ việc, xoá.
+       Hai hàng tab gộp thành một (bỏ EmpArea, tab Tác vụ truyền vào Employees qua prop task); ba nút Excel gom vào một menu.
+     · Hỗ trợ dự án: chia Đang hỗ trợ / Đã xong, đợt đã xong xoá được. Đợt đã có giờ chỉ gắn hidden trong config.support để Excel vẫn ghi "Hỗ trợ".
+     · Không đổi database. "chỉ Admin thấy tab Tài khoản" vẫn chưa làm.
    Mới ở v13.94 — SỬA CÁCH TÍNH PHÍ CHUNG ("chỉ Admin thấy tab Tài khoản" dời sang v13.95).
      · Ngày lễ (Thiết lập › Ngày lễ): phần phí chung ứng với ngày lễ do công ty chịu, trước đây dồn vào dự án vì không ai chấm công ngày lễ.
      · Tháng đang chạy: giờ của tuần chưa xong không dùng để chia phí chung (phí chung cũng mới tính tới Chủ nhật gần nhất). Nhân công vẫn tính đủ.
@@ -1436,19 +1441,24 @@ export function AppMain() {
     }
   }, [headCfg, flash]);
   /* v8.7 — ghi một đợt hỗ trợ dự án. Admin: lưu thẳng thiết lập. Trưởng phòng: qua hàm SQL artius_support_set (chỉ nhân viên phòng mình). */
+  /* v13.95 — item có thể là một danh sách [{ item, remove }] (xoá đợt đã xong): Admin ghi một lần, trưởng phòng gọi hàm lần lượt. */
   const supportSave = useCallback(async (item, remove = false) => {
-    const msg = remove ? "Đã huỷ đợt hỗ trợ." : "Đã lưu hỗ trợ dự án.";
+    const many = Array.isArray(item), ops = many ? item : [{ item, remove }];
+    const msg = many ? "Đã xoá khỏi danh sách hỗ trợ." : remove ? "Đã huỷ đợt hỗ trợ." : "Đã lưu hỗ trợ dự án.";
     if (me?.type === "admin") {
-      const list = supportList(cfg).filter((x) => x.id !== item.id);
-      const ok = await saveCfg({ ...cfg, support: remove ? list : [...list, { ...item, by: who?.username || "", at: new Date().toISOString() }] });
+      const ids = new Set(ops.map((o) => o.item.id));
+      const ok = await saveCfg({ ...cfg, support: [...supportList(cfg).filter((x) => !ids.has(x.id)),
+        ...ops.filter((o) => !o.remove).map((o) => ({ ...o.item, by: who?.username || "", at: new Date().toISOString() }))] });
       if (ok !== false) flash(msg);
       return ok !== false;
     }
     if (me?.type !== "head") { flash("Chỉ Admin hoặc trưởng phòng được mở hỗ trợ dự án.", "err"); return false; }
     try {
-      const { data, error } = await supabase.rpc("artius_support_set", { p_item: item, p_remove: remove });
-      if (error) throw error;
-      setCfg((c) => (c ? { ...c, support: Array.isArray(data) ? data : [] } : c));
+      for (const o of ops) {
+        const { data, error } = await supabase.rpc("artius_support_set", { p_item: o.item, p_remove: !!o.remove });
+        if (error) throw error;
+        setCfg((c) => (c ? { ...c, support: Array.isArray(data) ? data : [] } : c));
+      }
       flash(msg);
       return true;
     } catch (e) {
@@ -1695,8 +1705,8 @@ desc={me?.type === "admin" || (me?.type === "head" && tab === "sheet") ? "Giờ 
                 {tab === "sheet" && <SheetArea cfg={cfg} saveCfg={bodSave} flash={flash}><AdminTimesheet cfg={cfg} flash={flash} onDirtyChange={setSheetDirty} readOnly onSupport={bodSave} /></SheetArea>}
                 {/* v7.7 — BOD xem được mọi mục quản lý nhưng không sửa: mọi lệnh lưu cấu hình bị chặn bởi bodSave */}
                 {tab === "proj" && <ReadOnlyView><Projects cfg={cfg} saveCfg={bodSave} flash={flash} onSupport={bodSave} supportRo readOnly /></ReadOnlyView>}
-                {tab === "emp" && <EmpArea emp={<ReadOnlyView><Employees cfg={cfg} saveCfg={bodSave} flash={flash} readOnly onSupport={bodSave} /></ReadOnlyView>}
-                  task={<ReadOnlyView><Tasks cfg={cfg} saveCfg={bodSave} flash={flash} /></ReadOnlyView>} />}
+                {tab === "emp" && <ReadOnlyView><Employees cfg={cfg} saveCfg={bodSave} flash={flash} readOnly onSupport={bodSave}
+                  task={<Tasks cfg={cfg} saveCfg={bodSave} flash={flash} />} /></ReadOnlyView>}
                 {tab === "cost" && <ReadOnlyView><CostTab cfg={cfg} saveCfg={bodSave} flash={flash} /></ReadOnlyView>}
                 {tab === "set" && <ReadOnlyView><SettingsTab cfg={cfg} saveCfg={bodSave} flash={flash} /></ReadOnlyView>}
                 {tab === "plan" && <PlanPane cfg={cfg} saveCfg={bodPlanSave} flash={flash} />}
@@ -1709,7 +1719,7 @@ desc={me?.type === "admin" || (me?.type === "head" && tab === "sheet") ? "Giờ 
                 {tab === "dash" && <Dashboard cfg={cfg} saveCfg={saveCfg} flash={flash} tabs={dashTabs} quotaWarn />}
                 {tab === "sheet" && <SheetArea cfg={cfg} saveCfg={saveCfg} flash={flash}><AdminTimesheet cfg={cfg} flash={flash} onDirtyChange={setSheetDirty} onSupport={supportSave} pastLockSave={saveCfg} /></SheetArea>}
                 {tab === "proj" && <Projects cfg={cfg} saveCfg={saveCfg} flash={flash} onSupport={supportSave} />}
-                {tab === "emp" && <EmpArea emp={<Employees cfg={cfg} saveCfg={saveCfg} flash={flash} onSupport={supportSave} />}
+                {tab === "emp" && <Employees cfg={cfg} saveCfg={saveCfg} flash={flash} onSupport={supportSave}
                   task={<Tasks cfg={cfg} saveCfg={saveCfg} flash={flash} />} />}
                 {tab === "plan" && <PlanPane cfg={cfg} saveCfg={saveCfg} flash={flash} canSaveProjects />}
                 {tab === "cost" && <CostTab cfg={cfg} saveCfg={saveCfg} flash={flash} />}
@@ -1834,8 +1844,7 @@ function SheetArea({ cfg, saveCfg, flash, children }) {
   );
 }
 
-/* v12.21 — mục Nhân sự của Admin / BOD gộp thêm Tác vụ: thanh tab con Nhân sự | Tác vụ (cả hai giữ trong bộ nhớ khi chuyển qua lại) */
-const EMP_TABS = [["emp", "Nhân sự"], ["task", "Tác vụ"]];
+
 /* v12.25 — Dashboard của trưởng phòng. "Của tôi" là Dashboard cá nhân sẵn có;
    "Dự án" và "Ma trận" dùng lại đúng Dashboard quản lý, mỗi lần một tab (tabs={[sub]} hideBar) như SheetArea.
    Chỉ xem: không truyền saveCfg, nên nút Urgent trên Tiến độ dự án tự tắt. */
@@ -1855,24 +1864,6 @@ function HeadDashArea({ cfg, flash, me }) {
           nếu truyền headSave vào thì nó so với headCfg (vốn không có chính trưởng phòng) và báo nhầm
           "Trưởng phòng không thêm được nhân sự". */}
       {sub === "me" ? me : <Dashboard key={sub} cfg={cfg} flash={flash} tabs={[sub]} hideBar />}
-    </div>
-  );
-}
-
-function EmpArea({ emp, task }) {
-  const [sub, setSub0] = useState(() => { try { return localStorage.getItem("artius.empTab") === "task" ? "task" : "emp"; } catch { return "emp"; } });
-  const [seen, setSeen] = useState(() => new Set([sub]));
-  const setSub = (t) => { setSub0(t); setSeen((s) => new Set([...s, t])); try { localStorage.setItem("artius.empTab", t); } catch { /* bỏ qua */ } };
-  return (
-    <div className="space-y-3 md:space-y-4">
-      <div className="flex rounded-xl border border-slate-800 bg-slate-900 p-1 md:inline-flex">
-        {EMP_TABS.map(([k, l]) => (
-          <button key={k} onClick={() => setSub(k)} aria-pressed={sub === k}
-            className={`${CTRL} flex flex-1 items-center justify-center rounded-lg px-6 text-sm font-medium md:flex-none ${sub === k ? "bg-teal-950 text-teal-300" : "text-slate-400 hover:text-slate-200"}`}>{l}</button>
-        ))}
-      </div>
-      {seen.has("emp") && <div className={sub === "emp" ? "" : "hidden"}>{emp}</div>}
-      {seen.has("task") && <div className={sub === "task" ? "" : "hidden"}>{task}</div>}
     </div>
   );
 }

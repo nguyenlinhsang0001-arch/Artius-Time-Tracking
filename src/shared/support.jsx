@@ -1,12 +1,12 @@
 /* ARTIUS TIME v11 — tách từ App.jsx, nội dung giữ nguyên. */
 import React, { useState } from "react";
 import {
-  Plus, ChevronDown, Loader2, Check, X, Pencil,
+  Plus, ChevronDown, Loader2, Check, X, Pencil, Trash2,
 } from "lucide-react";
 import { addDays, dLabel, fmt, lastOfMonth, parseD, ymsBetween } from "../core/date.jsx";
-import { dbTs, useDataTick } from "../core/db.jsx";
+import { dbTs, empHoursAll, useDataTick } from "../core/db.jsx";
 import { DEFAULT_PHASE, activePhases, fmtH, isResigned, norm, projPhaseIsOpen, supportList, uid } from "../core/domain.jsx";
-import { btnGhost, btnPrimary, iconBtn, inputCls, selectCls } from "../core/ui.jsx";
+import { ConfirmDialog, btnGhost, btnPrimary, iconBtn, inputCls, selectCls } from "../core/ui.jsx";
 
 /* ============================ v8.7 — HỖ TRỢ DỰ ÁN CÓ THỜI HẠN ============================ */
 export const supHours = (x) => {   // giờ đã chấm (cả nháp) của đợt hỗ trợ, trong các tháng đang có trong bộ nhớ
@@ -137,7 +137,7 @@ function RangeEdit({ x, onSave, onClose }) {
   );
 }
 
-/* danh sách đợt hỗ trợ (đang mở / sắp tới / hết hạn ≤ 30 ngày) + nút Mở hỗ trợ · Gia hạn · Kết thúc */
+/* danh sách đợt hỗ trợ (đang mở / sắp tới / hết hạn ≤ 30 ngày) + nút Mở hỗ trợ · Gia hạn · Kết thúc · Xoá đợt đã xong (v13.95) */
 export function SupportPanel({ cfg, onSupport, readOnly = false, collapsible = false, note = "" }) {
   const dataTick = useDataTick();   // eslint-disable-line no-unused-vars
   const today = fmt(new Date());
@@ -147,9 +147,30 @@ export function SupportPanel({ cfg, onSupport, readOnly = false, collapsible = f
   const emps = cfg.employees.filter((e) => !isResigned(e) && !e.allProjects).sort((a, b) => a.name.localeCompare(b.name, "vi"));   // v8.8: người có Tất cả dự án không cần hỗ trợ
   const empMap = new Map(cfg.employees.map((e) => [e.id, e]));
   const old = fmt(addDays(new Date(), -30));
-  const items = supportList(cfg).filter((x) => empMap.has(x.empId) && x.until >= old)
+  const items = supportList(cfg).filter((x) => !x.hidden && empMap.has(x.empId) && x.until >= old)
     .sort((a, b) => (a.until >= today) !== (b.until >= today) ? (a.until >= today ? -1 : 1) : a.until.localeCompare(b.until));
-  const live = items.filter((x) => x.until >= today);
+  const live = items.filter((x) => x.until >= today), done = items.filter((x) => x.until < today);
+  /* v13.95 — xoá đợt đã xong. Đợt đã có giờ: chỉ đánh dấu hidden (bỏ khỏi danh sách) để cột "Loại" trong Excel vẫn ghi "Hỗ trợ";
+     chưa có giờ nào: xoá hẳn. Giờ đọc thẳng từ database (đủ mọi tháng), không đọc được thì coi như có giờ. */
+  const [del, setDel] = useState(null);   // { items, hours: Map id→giờ | null (đang đọc) | false (không đọc được) }
+  const [busy, setBusy] = useState(false);
+  const askDel = async (list) => {
+    setDel({ items: list, hours: null });
+    let hours = false;
+    try {
+      const all = await empHoursAll([...new Set(list.map((x) => x.empId))], { proj: (r) => r.projectId, task: () => "" });
+      hours = new Map(list.map((x) => [x.id, (all[x.empId]?.rows || []).filter((r) => r.proj === x.pid && r.date >= x.from && r.date <= x.until && (!x.phase || r.phase === x.phase)).reduce((t, r) => t + r.h, 0)]));
+    } catch { /* giữ hours = false */ }
+    setDel((d) => (d && d.items === list ? { ...d, hours } : d));
+  };
+  const doDel = async () => {
+    if (!del || del.hours === null || busy) return;
+    setBusy(true);
+    const ok = await onSupport(del.items.map((x) => (del.hours && !del.hours.get(x.id) ? { item: x, remove: true } : { item: { ...x, hidden: true } })));
+    setBusy(false);
+    if (ok) setDel(null);
+  };
+  const delSum = del?.hours ? [...del.hours.values()].reduce((a, b) => a + b, 0) : 0;
   const pName = (pid) => { const p = cfg.projects.find((x) => x.id === pid); return p ? `${p.code ? `${p.code} ` : ""}${p.name}` : "(dự án đã xoá)"; };
   const daysLeft = (x) => Math.round((parseD(x.until) - parseD(today)) / 864e5);
   const extend = (x, n) => onSupport({ ...x, until: fmt(addDays(parseD(x.until < today ? today : x.until), 7 * n)) });
@@ -169,12 +190,18 @@ export function SupportPanel({ cfg, onSupport, readOnly = false, collapsible = f
         <>
           {note && <div className="px-3.5 pb-2 text-xs text-slate-500">{note}</div>}
           {items.length === 0 ? <div className="border-t border-slate-800 px-4 py-5 text-center text-sm text-slate-500">Chưa có đợt hỗ trợ nào.</div>
-            : items.map((x) => {
+            : [["Đang hỗ trợ", live], ["Đã xong", done]].filter(([, l]) => l.length).map(([title, l]) => (
+              <React.Fragment key={title}>
+                <div className="flex min-h-[44px] items-center justify-between gap-2 border-t border-slate-800 bg-slate-950 px-3.5 text-[13px] font-medium text-slate-300">
+                  <span>{title} <span className="font-normal text-slate-500">{l.length}</span></span>
+                  {l === done && l.length > 1 && !readOnly && <button onClick={() => askDel(done)} className="ro-hide h-9 rounded-md px-2 font-normal text-slate-300 hover:bg-slate-800 hover:text-rose-300">Xoá tất cả đã xong</button>}
+                </div>
+                {l.map((x) => {
               const e = empMap.get(x.empId), left = daysLeft(x), gone = x.until < today, soon = !gone && left <= 2, wait = x.from > today;
               const h = supHours(x);
               return (
-                <div key={x.id} className={`flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-800 px-3.5 py-2.5 text-sm ${gone ? "opacity-55" : ""}`}>
-                  <div className="min-w-0 flex-1">
+                <div key={x.id} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-800 px-3.5 py-2.5 text-sm">
+                  <div className="min-w-[220px] flex-1">
                     <div className="text-slate-100">{e?.name || "?"} <span className="text-slate-500">→</span> {pName(x.pid)}{x.phase ? <span className="text-slate-500"> · {x.phase}</span> : ""}</div>
                     <div className="text-xs text-slate-500">
                       {!readOnly ? (
@@ -196,14 +223,22 @@ export function SupportPanel({ cfg, onSupport, readOnly = false, collapsible = f
                     </div>
                   )}
                   {!readOnly && gone && (
-                    <div className="ro-hide flex shrink-0 gap-1.5"><button onClick={() => onSupport({ ...x, id: uid("s"), from: today, until: fmt(addDays(new Date(), 6)) })} className={`${smBtn} border-slate-700 text-slate-400 hover:text-teal-300`}>Mở lại 1 tuần</button></div>
+                    <div className="ro-hide flex shrink-0 gap-1.5"><button onClick={() => onSupport({ ...x, id: uid("s"), from: today, until: fmt(addDays(new Date(), 6)) })} className={`${smBtn} border-slate-700 text-slate-300 hover:border-teal-600 hover:text-teal-300`}>Mở lại 1 tuần</button>
+                      <button onClick={() => askDel([x])} aria-label={`Xoá đợt hỗ trợ của ${e?.name || ""}`} className={`${smBtn} border-slate-700 text-slate-300 hover:border-rose-700 hover:text-rose-300`}><Trash2 size={13} /> Xoá</button></div>
                   )}
                 </div>
               );
-            })}
+                })}
+              </React.Fragment>
+            ))}
         </>
       )}
       {dlg && <SupportDialog cfg={cfg} emps={emps} onSave={onSupport} onClose={() => setDlg(false)} />}
+      {del && <ConfirmDialog open cancelLabel="Huỷ" confirmLabel={del.hours === null || busy ? "Đang đọc…" : "Xoá"}
+        title={del.items.length > 1 ? `Xoá ${del.items.length} đợt hỗ trợ đã xong?` : `Xoá đợt hỗ trợ của ${empMap.get(del.items[0].empId)?.name || ""}?`}
+        desc={del.hours === null ? "Đang đọc giờ đã chấm…" : del.hours === false ? "Giờ đã chấm (nếu có) vẫn giữ nguyên và vẫn tính cho dự án."
+          : delSum ? `${fmtH(delSum)} h đã chấm vẫn giữ nguyên và vẫn tính cho dự án.` : "Chưa chấm giờ nào."}
+        onConfirm={doDel} onCancel={() => !busy && setDel(null)} />}
     </div>
   );
 }
