@@ -314,7 +314,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
             {!ops.length && <span className={`text-[13px] ${p.active ? "text-amber-400" : "text-slate-500"}`}>Chưa mở giai đoạn nào</span>}
           </span>
           <span className={`mt-1.5 space-y-1 text-[13px] lg:mt-0 ${wideOnly} ${dues.length ? "block" : "hidden"}`}>
-            {dues.map((ph) => <span key={ph.id} className="block"><span className={`text-slate-500 ${ops.length > 1 ? "" : "lg:hidden"}`}><span className="lg:hidden">Hạn </span>{ph.id}: </span><Due p={p} ph={ph} /></span>)}
+            {dues.map((ph) => <span key={ph.id} className="block"><span className={`text-slate-500 ${ops.length > 1 ? "" : "lg:hidden"}`}><span className="lg:hidden">Hạn </span><PhaseTag ph={ph} size={15} /> </span><Due p={p} ph={ph} /></span>)}
             {!dues.length && <span className="text-slate-600">—</span>}
           </span>
           <span className="hidden text-slate-600 lg:block"><ChevronRight size={16} /></span>
@@ -366,7 +366,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
           <div className="mt-2 space-y-1.5 text-[13px]" data-info="">
             <div className="flex"><span className="w-[110px] shrink-0 text-slate-500">Chủ đầu tư</span><span className={p.client ? "text-slate-200" : "text-slate-500"}>{p.client || "Chưa có"}</span></div>
             <div className="flex"><span className="w-[110px] shrink-0 text-slate-500">Quản lý</span><span className={p.pm ? "text-slate-200" : "text-slate-500"}>{pmName(p) || "Chưa có"}</span></div>
-            {dueRows.map((ph) => <div key={ph.id} className="flex"><span className="w-[110px] shrink-0 text-slate-500">Hạn {ph.id}</span>{deadlineOf(p, ph.id) ? <Due p={p} ph={ph} /> : <span className="text-slate-500">Chưa đặt</span>}</div>)}
+            {dueRows.map((ph) => <div key={ph.id} className="flex"><span className="w-[110px] shrink-0 text-slate-500">Hạn <PhaseTag ph={ph} size={15} /></span>{deadlineOf(p, ph.id) ? <Due p={p} ph={ph} /> : <span className="text-slate-500">Chưa đặt</span>}</div>)}
           </div>
         </div>
         <div className="border-b border-slate-800 px-4 py-2.5">
@@ -478,7 +478,6 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
                 {l}<span className="ml-1.5 text-[13px] font-normal text-slate-500">{n}</span>
               </button>
             ))}
-            {!readOnly && !head && <button type="button" onClick={() => setForm("new")} title="Thêm dự án" aria-label="Thêm dự án" className="ml-1.5 hidden lg:flex h-8 w-8 shrink-0 items-center justify-center self-center rounded-md border border-slate-700 text-teal-300 hover:border-teal-600 hover:bg-slate-800"><Plus size={16} /></button>}
             {srt && <button type="button" onClick={() => setSrt(null)} className="ml-auto min-h-[36px] self-center whitespace-nowrap rounded-md px-2 text-[13px] text-slate-300 hover:bg-slate-800">Bỏ sắp xếp</button>}
           </div>
           <div className="hidden lg:flex">
