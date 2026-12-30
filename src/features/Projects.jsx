@@ -20,16 +20,11 @@ import { daysTo, ddmm, deadlineOf, hasSchedule, pmOf } from "../core/schedule.js
 import { DEADLINE_SQL_HINT, logDeadlines } from "./deadlineStore.js";
 
 /* ============================ DỰ ÁN ============================ */
-/* Nhãn giai đoạn: mỗi giai đoạn một màu, cố ý tránh xanh ngọc / vàng / đỏ là ba màu của thanh giờ. [nền, viền, chữ] tối | sáng */
-const PH_TAG = [
-  [["#1e293b", "#64748b", "#e2e8f0"], ["#f1f5f9", "#94a3b8", "#334155"]],   // P1 xám
-  [["#172554", "#1d4ed8", "#93c5fd"], ["#eff6ff", "#93c5fd", "#1d4ed8"]],   // P2 xanh dương
-  [["#2e1065", "#6d28d9", "#c4b5fd"], ["#f5f3ff", "#c4b5fd", "#6d28d9"]],   // P3 tím
-  [["#4a044e", "#a21caf", "#f0abfc"], ["#fdf4ff", "#f0abfc", "#a21caf"]],   // P4 hồng tím
-];
+/* Tên giai đoạn: chỉ tô màu mã P1–P4, tên để màu chữ thường. Màu cố ý tránh xanh ngọc / vàng / đỏ của thanh giờ. [tối, sáng] */
+const PH_INK = [["#cbd5e1", "#475569"], ["#7dd3fc", "#0369a1"], ["#a5b4fc", "#4338ca"], ["#d8b4fe", "#7e22ce"]];
 function PhaseTag({ ph, off = false }) {
-  const [bg, bd, tx] = PH_TAG[Math.max(0, PHASES.findIndex((x) => x.id === ph.id)) % PH_TAG.length][isLight() ? 1 : 0];
-  return <span data-tag={ph.id} className="inline-block whitespace-nowrap rounded border px-1.5 py-px text-xs font-medium" style={{ background: bg, borderColor: bd, color: tx, opacity: off ? 0.55 : 1 }}>{ph.id} {ph.name}</span>;
+  const ink = PH_INK[Math.max(0, PHASES.findIndex((x) => x.id === ph.id)) % PH_INK.length][isLight() ? 1 : 0];
+  return <span data-tag={ph.id} className={`whitespace-nowrap text-sm font-medium ${off ? "text-slate-500" : "text-slate-200"}`}><span style={{ color: ink }}>{ph.id}</span> {ph.name}</span>;
 }
 export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = false, readOnly = false }) {
   const [supFor, setSupFor] = useState(null);   // v8.7: dự án đang mở hộp "+ Hỗ trợ"
@@ -44,6 +39,13 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
   const [adding, setAdding] = useState(false);
   const [mq, setMq] = useState("");
   const [showClosed, setShowClosed] = useState(false);
+  const [peek, setPeek] = useState(null);   // rê chuột vào số nhân sự: { pid, x, top, bottom }
+  useEffect(() => {
+    if (!peek) return;
+    const off = () => setPeek(null);
+    window.addEventListener("scroll", off, true);
+    return () => window.removeEventListener("scroll", off, true);
+  }, [!!peek]); // eslint-disable-line react-hooks/exhaustive-deps
   const dataTick = useDataTick();
   const isWide = !useIsMobile();
   /* v6.9 — nhân sự tham gia dự án: cùng dữ liệu với "Dự án đang tham gia" ở tab Nhân sự (employee.projects). v13.96: nằm trong khung chi tiết. */
@@ -188,39 +190,69 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
     if (!d) return null;
     return <span className={`whitespace-nowrap ${!on ? "text-slate-400" : l < 0 ? "text-rose-400" : l <= 7 ? "text-amber-300" : "text-slate-300"}`}>{ddmm(d)}{on && <span className="text-xs"> {l < 0 ? `quá ${-l} ngày` : `còn ${l} ngày`}</span>}</span>;
   };
-  /* mở khung chi tiết thì màn dưới 1536px chỉ còn Dự án · Nhân sự · Giai đoạn, đủ chỗ cho tên dự án */
+  /* mở khung chi tiết thì màn dưới 1536px ẩn cột Hạn và phần chia bộ phận, đủ chỗ cho tên dự án */
   const narrow = cfg.projects.some((p) => p.id === selId);
+  /* --st: bề rộng cột Nhân sự khi hiện đủ các bộ phận; chỗ hẹp chỉ hiện cột Tổng */
   const COLS = narrow
-    ? "lg:grid lg:grid-cols-[minmax(0,1.6fr)_120px_minmax(200px,1fr)_16px] 2xl:grid-cols-[minmax(0,1.6fr)_120px_minmax(200px,1fr)_minmax(100px,130px)_150px_16px] lg:items-center lg:gap-4"
-    : "lg:grid lg:grid-cols-[minmax(0,1.6fr)_140px_minmax(210px,1fr)_minmax(100px,150px)_150px_16px] lg:items-center lg:gap-4";
+    ? "lg:grid lg:grid-cols-[minmax(0,1.4fr)_64px_minmax(190px,1fr)_16px] 2xl:grid-cols-[minmax(0,1.4fr)_var(--st)_minmax(200px,1fr)_140px_16px] lg:items-center lg:gap-5"
+    : "lg:grid lg:grid-cols-[minmax(0,1.4fr)_64px_minmax(210px,1fr)_140px_16px] xl:grid-cols-[minmax(0,1.4fr)_var(--st)_minmax(210px,1fr)_140px_16px] lg:items-center lg:gap-5";
+  const partCls = narrow ? "lg:hidden 2xl:grid" : "lg:hidden xl:grid";
   const wideOnly = narrow ? "lg:hidden 2xl:block" : "lg:block";
   /* nhân sự đang trong dự án: tổng và chia theo bộ phận (vai trò cha), theo thứ tự vai trò đã khai báo */
   const pmap = roleParentMap(cfg);
   const teamOf = (p) => cfg.employees.filter((e) => !isResigned(e) && inProj(e, p.id));
-  const byRole = (team) => {
-    const m = new Map();
-    for (const e of team) { const k = parentRole(pmap, e.role) || "Khác"; m.set(k, (m.get(k) || 0) + 1); }
-    const ord = (k) => { const i = (cfg.roles || []).findIndex((x) => x.id === k); return i < 0 ? 999 : i; };
-    return [...m].sort((a, b) => ord(a[0]) - ord(b[0])).map(([k, n]) => `${k} ${n}`).join(" · ");
+  /* không đếm trưởng phòng và người có quyền Tất cả dự án: họ có mặt ở mọi dự án, đếm vào thì dự án chưa giao cho ai vẫn hiện 1 người */
+  const isCounted = (e) => !e.allProjects && !norm(roleTitle(e.role) || "").includes("truong phong");
+  const partOf = (e) => parentRole(pmap, e.role) || "Khác";
+  const roleIx = (k) => { const i = (cfg.roles || []).findIndex((x) => x.id === k); return i < 0 ? 999 : i; };
+  // các cột bộ phận: những bộ phận đang có người trong ít nhất một dự án
+  const parts = [...new Set(cfg.projects.flatMap((p) => teamOf(p).filter(isCounted).map(partOf)))].sort((a, b) => roleIx(a) - roleIx(b));
+  const partsGrid = { gridTemplateColumns: `repeat(${Math.max(1, parts.length)}, minmax(0, 1fr))` };
+  const stVar = { "--st": `${60 + Math.max(1, parts.length) * 38}px` };
+  const StaffHead = ({ cls = "" }) => (
+    <span className={`flex items-center gap-3 ${cls}`}><span className="w-12 shrink-0 text-right"><span className={narrow ? "lg:hidden 2xl:inline" : "lg:hidden xl:inline"}>Tổng</span><span className={`hidden whitespace-nowrap ${narrow ? "lg:inline 2xl:hidden" : "lg:inline xl:hidden"}`}>Nhân sự</span></span>
+      <span className={`grid flex-1 ${partCls}`} style={partsGrid}>{parts.map((k) => <span key={k} className="truncate text-center" title={roleTitle(k) || k}>{k}</span>)}</span></span>
+  );
+  const Staff = ({ p }) => {
+    const team = teamOf(p).filter(isCounted), n = (k) => team.filter((e) => partOf(e) === k).length;
+    return (
+      <span className="flex items-center gap-3 tabular-nums" data-team={team.length}><span className={`w-12 shrink-0 text-right text-base ${team.length ? "text-slate-100" : "text-amber-400"}`}>{team.length}</span>
+        <span className={`grid flex-1 ${partCls}`} style={partsGrid}>{parts.map((k) => <span key={k} data-part={k} className={`text-center text-sm ${n(k) ? "text-slate-300" : "text-slate-600"}`}>{n(k) || "·"}</span>)}</span></span>
+    );
   };
-  const openSide = (id) => { setSelId((c) => (c === id ? null : id)); setAdding(false); setMq(""); };
+  /* hộp tên nhân sự khi rê chuột vào cột Nhân sự: chia theo bộ phận, đúng những người được đếm. Đặt ngoài bảng (portal) để không bị cắt. */
+  const peekBox = peek && (() => {
+    const p = cfg.projects.find((x) => x.id === peek.pid); if (!p) return null;
+    const team = teamOf(p).filter(isCounted), ks = parts.filter((k) => team.some((e) => partOf(e) === k));
+    const h = 20 + (team.length ? team.length * 22 + ks.length * 26 : 22), below = peek.bottom + h + 8 < window.innerHeight;
+    return createPortal(
+      <div data-peekbox="" className="pointer-events-none fixed z-40 w-60 rounded-lg border border-slate-600 bg-slate-800 px-3.5 py-2.5 shadow-2xl"
+        style={{ left: Math.max(8, Math.min(window.innerWidth - 248, peek.x)), top: below ? peek.bottom - 4 : Math.max(8, peek.top - h) }}>
+        {!team.length && <div className="text-sm text-amber-400">Chưa giao nhân sự</div>}
+        {ks.map((k, i) => (
+          <div key={k} className={i ? "mt-2" : ""}>
+            <div className="text-xs leading-[18px] text-slate-400">{roleTitle(k) || k}</div>
+            {team.filter((e) => partOf(e) === k).map((e) => <div key={e.id} className="text-sm leading-[22px] text-slate-100">{e.name}</div>)}
+          </div>
+        ))}
+      </div>, document.body);
+  })();
+  const openSide = (id) => { setPeek(null); setSelId((c) => (c === id ? null : id)); setAdding(false); setMq(""); };
   const row = (p) => {
-    const ops = openPh(p), dues = ops.filter((ph) => deadlineOf(p, ph.id)), on = selId === p.id, team = teamOf(p);
+    const ops = openPh(p), dues = ops.filter((ph) => deadlineOf(p, ph.id)), on = selId === p.id;
     return (
       <div key={p.id} data-drag-row="" {...projDrag.rowProps(p.id)} className={`flex items-stretch border-t border-slate-800 ${on ? "bg-slate-800" : "hover:bg-slate-800/40"} ${projDrag.mark(p.id, "div")}`}>
         <span className="hidden w-7 shrink-0 items-center justify-end lg:flex">{projDrag.grip(p.id, !canDrag)}</span>
-        <button type="button" onClick={() => openSide(p.id)} aria-expanded={on} className={`block min-w-0 flex-1 px-3.5 py-2.5 text-left text-sm lg:pl-1.5 ${COLS}`}>
+        <button type="button" onClick={() => openSide(p.id)} aria-expanded={on} className={`block min-w-0 flex-1 px-3.5 py-3 text-left text-sm lg:pl-1.5 ${COLS}`}>
           <span className="block min-w-0">
             {/* mã và tên cùng hàng; mã có bề rộng cố định để tên các dự án thẳng cột */}
             <span className={`flex items-baseline gap-3 text-base ${p.active ? "text-slate-100" : "text-slate-400"}`}>
-              <span className="w-[88px] shrink-0 whitespace-nowrap font-semibold tabular-nums">{p.code || "—"}</span>
+              <span className="w-[88px] shrink-0 whitespace-nowrap tabular-nums">{p.code || "—"}</span>
               <span className="min-w-0 break-words">{p.name}</span>
             </span>
-            {p.client && <span className="block pl-[100px] text-xs text-slate-500">{p.client}</span>}
           </span>
-          <span className="mt-1.5 block text-[13px] lg:mt-0" data-team={team.length}>
-            {team.length ? <><span className="text-slate-200">{team.length} người</span><span className="ml-2 text-xs text-slate-500 lg:ml-0 lg:block">{byRole(team)}</span></> : <span className="text-amber-400">Chưa có nhân sự</span>}
-          </span>
+          <span className="mt-2 block lg:-my-3 lg:py-3" data-peek="" onPointerEnter={(ev) => { if (ev.pointerType !== "mouse") return; const b = ev.currentTarget.getBoundingClientRect(); setPeek({ pid: p.id, x: b.left, top: b.top, bottom: b.bottom }); }} onPointerLeave={() => setPeek(null)}>
+            <StaffHead cls="mb-0.5 text-xs text-slate-500 lg:hidden" /><Staff p={p} /></span>
           <span className="mt-2 block space-y-2 lg:mt-0">
             {ops.map((ph) => (
               <span key={ph.id} className="block">
@@ -230,8 +262,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
             ))}
             {!ops.length && <span className={`text-[13px] ${p.active ? "text-amber-400" : "text-slate-500"}`}>Chưa mở giai đoạn nào</span>}
           </span>
-          <span className={`mt-1.5 text-[13px] lg:mt-0 ${wideOnly} ${p.pm ? "block text-slate-300" : "hidden text-slate-600"}`}>{p.pm ? <><span className="text-slate-500 lg:hidden">Quản lý: </span>{pmName(p)}</> : "—"}</span>
-          <span className={`space-y-1 text-[13px] ${wideOnly} ${dues.length ? "block" : "hidden"}`}>
+          <span className={`mt-1.5 space-y-1 text-[13px] lg:mt-0 ${wideOnly} ${dues.length ? "block" : "hidden"}`}>
             {dues.map((ph) => <span key={ph.id} className="block"><span className={`text-slate-500 ${ops.length > 1 ? "" : "lg:hidden"}`}><span className="lg:hidden">Hạn </span>{ph.id}: </span><Due p={p} ph={ph} /></span>)}
             {!dues.length && <span className="text-slate-600">—</span>}
           </span>
@@ -253,7 +284,8 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
   const sel = cfg.projects.find((p) => p.id === selId) || null;
   const sidePanel = sel && (() => {
     const p = sel, today8 = fmt(new Date());
-    const team = teamOf(p);
+    const team = teamOf(p).sort((a, b) => Number(isCounted(b)) - Number(isCounted(a)));   // người không đếm xuống cuối
+    const nTeam = team.filter(isCounted).length;
     const sups = supportList(cfg).filter((x) => x.pid === p.id && x.until >= today8);
     const mk = norm(mq.trim());
     const cand = adding ? cfg.employees.filter((e) => !isResigned(e) && (!mk || norm(`${e.name} ${e.code || ""} ${roleTitle(e.role)}`).includes(mk))) : [];
@@ -263,7 +295,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
         <div className="flex items-start justify-between gap-2 border-b border-slate-800 px-4 py-3">
           <div className="min-w-0">
             <h4 className="break-words text-base font-semibold text-slate-50">{p.code && <span className="mr-2 tabular-nums">{p.code}</span>}{p.name}</h4>
-            {p.client && <div className="text-xs text-slate-400">{p.client}</div>}
+            
           </div>
           <div className="flex shrink-0">
             <button type="button" onClick={() => openForm(p)} title="Sửa thông tin và giờ dự kiến" aria-label="Sửa thông tin và giờ dự kiến" className={sideBtn}><Pencil size={15} /></button>
@@ -291,17 +323,18 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
         </div>
         <div className="border-b border-slate-800 px-4 py-3">
           <div className="flex min-h-[36px] items-center justify-between gap-2">
-            <span className="text-[13px] font-medium text-slate-200">Quản lý và hạn</span>
-            <button type="button" onClick={() => setSchedFor(p.id)} className={`${linkBtn} text-teal-300`}>{readOnly ? "Xem" : hasSchedule(p) ? "Sửa" : "Đặt"}</button>
+            <span className="text-[13px] font-medium text-slate-200">Thông tin</span>
+            <button type="button" onClick={() => setSchedFor(p.id)} className={`${linkBtn} text-teal-300`}>{readOnly ? "Xem" : hasSchedule(p) ? "Sửa quản lý, hạn" : "Đặt quản lý, hạn"}</button>
           </div>
           <div className="space-y-1.5 text-[13px]">
+            <div className="flex"><span className="w-[110px] shrink-0 text-slate-500">Chủ đầu tư</span><span className={p.client ? "text-slate-200" : "text-slate-500"}>{p.client || "Chưa có"}</span></div>
             <div className="flex"><span className="w-[110px] shrink-0 text-slate-500">Quản lý</span><span className={p.pm ? "text-slate-200" : "text-slate-500"}>{pmName(p) || "Chưa có"}</span></div>
             {dueRows.map((ph) => <div key={ph.id} className="flex"><span className="w-[110px] shrink-0 text-slate-500">Hạn {ph.id}</span>{deadlineOf(p, ph.id) ? <Due p={p} ph={ph} /> : <span className="text-slate-500">Chưa đặt</span>}</div>)}
           </div>
         </div>
         <div className="border-b border-slate-800 px-4 py-3">
           <div className="flex min-h-[36px] items-center justify-between gap-2">
-            <span className="text-[13px] font-medium text-slate-200">Nhân sự <span className="font-normal text-slate-400">{team.length} người</span>{team.length > 0 && <span className="block text-xs font-normal text-slate-500">{byRole(team)}</span>}</span>
+            <span className="text-[13px] font-medium text-slate-200">Nhân sự <span className="font-normal text-slate-400">{nTeam} người</span></span>
             {!readOnly && (
               <span className="flex">
                 {onSupport && !supportRo && <button type="button" onClick={() => setSupFor(p.id)} className={`${linkBtn} text-violet-300`}>Mở hỗ trợ</button>}
@@ -327,11 +360,11 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
               {team.map((e) => (
                 <div key={e.id} className="flex min-h-[38px] items-center justify-between gap-2 text-[13px]">
                   <span className="min-w-0 text-slate-200">{e.name}{roleTitle(e.role) && <span className="text-slate-500"> · {roleTitle(e.role)}</span>}</span>
-                  {e.allProjects ? <span className="shrink-0 text-xs text-slate-500" title="Có quyền Tất cả dự án (tab Nhân sự)">Tất cả dự án</span>
+                  {e.allProjects ? <span className="shrink-0 text-xs text-slate-500" title="Có quyền Tất cả dự án (tab Nhân sự), không tính vào số nhân sự">Tất cả dự án</span>
                     : <button type="button" onClick={() => toggleMember(e.id, p.id)} title="Gỡ khỏi dự án" aria-label={`Gỡ ${e.name}`} className={`${sideBtn} hover:text-rose-300`}><X size={14} /></button>}
                 </div>
               ))}
-              {!team.length && <div className="py-2 text-[13px] text-amber-400">Chưa giao nhân sự.</div>}
+              {!nTeam && <div className="py-2 text-[13px] text-amber-400">Chưa giao nhân sự.</div>}
               {/* v8.7 — nhân sự đang hỗ trợ dự án này (có thời hạn) */}
               {sups.length > 0 && <div className="mt-2 border-t border-slate-800 pt-2 text-xs text-violet-300">Đang hỗ trợ</div>}
               {sups.map((x) => (
@@ -390,7 +423,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
 
   const nLive = (k) => cfg.projects.filter((p) => p.active && FILTERS[k][1](p)).length;
   return (
-    <div className="flex items-start gap-3 md:gap-4">
+    <div className="flex items-start gap-3 md:gap-4" style={stVar}>
       <div className="min-w-0 flex-1 overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
         <div className="flex flex-wrap gap-2 p-3">
           <div className="min-w-[190px] flex-1"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên, mã, khách hàng, quản lý" className={`ro-ok ${inputCls}`} /></div>
@@ -402,7 +435,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
         </div>
         <div className="flex">
           <span className="hidden w-7 shrink-0 lg:block" />
-          <div className={`hidden min-w-0 flex-1 px-3.5 pb-2 text-xs text-slate-500 lg:pl-1.5 ${COLS}`}><span>Dự án</span><span>Nhân sự</span><span>Giai đoạn đang mở · đã dùng / dự kiến</span><span className={wideOnly}>Quản lý</span><span className={wideOnly}>Hạn</span></div>
+          <div className={`hidden min-w-0 flex-1 px-3.5 pb-2 text-xs text-slate-500 lg:pl-1.5 ${COLS}`}><span>Dự án</span><StaffHead /><span>Giai đoạn đang mở · đã dùng / dự kiến</span><span className={wideOnly}>Hạn</span></div>
         </div>
         {!cfg.projects.length ? <div className="border-t border-slate-800 px-4 py-7 text-center text-sm text-slate-500">Chưa có dự án. Thêm dự án để nhân sự bắt đầu chấm công.</div>
           : !shown.length && <div className="border-t border-slate-800 px-4 py-7 text-center text-sm text-slate-500">Không có dự án khớp.</div>}
@@ -416,6 +449,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
         {closedOn && closed.map(row)}
       </div>
       {sidePanel}
+      {peekBox}
       {formDlg}
       {quotaFor && (() => {
         const qp = cfg.projects.find((x) => x.id === quotaFor);
