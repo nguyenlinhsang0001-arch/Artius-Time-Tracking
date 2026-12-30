@@ -609,8 +609,8 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
     <div className="flex items-start gap-3 md:gap-4">
     <div className={`min-w-0 flex-1 ${panelCls}`}>
       <div className="flex flex-wrap gap-2 p-3">
-        <div className="min-w-[190px] flex-1"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={showAcc ? "Tìm tên, mã, vai trò, tài khoản" : "Tìm tên, mã, vai trò"} className={inputCls} /></div>
-        <div className="min-w-[140px] flex-1 md:w-[160px] md:flex-none"><select value={fDept} onChange={(e) => setFDept(e.target.value)} aria-label="Phòng ban" className={selectCls}>
+        <div className="min-w-[190px] flex-1"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={showAcc ? "Tìm tên, mã, vai trò, tài khoản" : "Tìm tên, mã, vai trò"} className={`ro-ok ${inputCls}`} /></div>
+        <div className="min-w-[140px] flex-1 md:w-[160px] md:flex-none"><select value={fDept} onChange={(e) => setFDept(e.target.value)} aria-label="Phòng ban" className={`ro-ok ${selectCls}`}>
           <option value="">Mọi phòng ban</option>
           {deptOrder.map((d) => <option key={d}>{d}</option>)}
         </select></div>

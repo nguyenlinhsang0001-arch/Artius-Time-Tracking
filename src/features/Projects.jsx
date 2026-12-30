@@ -166,9 +166,10 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
     if (!b && !u) return <span className="text-slate-600">—</span>;
     return <span className={`whitespace-nowrap tabular-nums ${k === "over" ? "text-rose-400" : k === "near" ? "text-amber-300" : "text-slate-200"}`}>{fmtH(u)}<span className="text-slate-500"> / {b > 0 ? `${fmtH(b)} h` : "—"}</span></span>;
   };
+  // một màu xanh cho mọi giai đoạn: màu cam của P1 dễ nhầm với vàng "sắp hết giờ"
   const Bar = ({ p, ph }) => {
     const b = projBudgets(p)[ph.id] || 0, u = usedOf(p, ph.id), k = lvl(u, b);
-    return <span className="block h-1 overflow-hidden rounded bg-slate-800"><span className="block h-full rounded" style={{ width: `${b > 0 ? Math.min(100, (u / b) * 100) : 0}%`, background: tone(k === "over" ? "#fb7185" : k === "near" ? "#fbbf24" : ph.color) }} /></span>;
+    return <span className="block h-1 overflow-hidden rounded bg-slate-800"><span className="block h-full rounded" style={{ width: `${b > 0 ? Math.min(100, (u / b) * 100) : 0}%`, background: tone(k === "over" ? "#fb7185" : k === "near" ? "#fbbf24" : "#2dd4bf") }} /></span>;
   };
   const Due = ({ p, ph }) => {
     const d = deadlineOf(p, ph.id), l = leftOf(p, ph), on = projPhaseIsOpen(p, ph.id);
