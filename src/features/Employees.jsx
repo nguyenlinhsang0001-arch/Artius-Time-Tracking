@@ -1,12 +1,13 @@
 /* ARTIUS TIME v11 — tách từ App.jsx, nội dung giữ nguyên. */
-import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   Download, Plus, Trash2, Loader2, Lock, RotateCcw, Pencil, Check, X, Copy, Unlock, Eye, EyeOff, UserMinus, UserCheck, ChevronDown, ChevronRight, FileSpreadsheet,
 } from "lucide-react";
 import { fetchTsStamps } from "../data.js";
 import { accountsApi, normUsername, USERNAME_RE, PASSWORD_MIN } from "../auth.js";
-import { fmt, pad } from "../core/date.jsx";
-import { dbTsSent, empHoursAll, loadXlsx, purgeEmpTs, useDataTick } from "../core/db.jsx";
+import { addDays, fmt, pad, parseD } from "../core/date.jsx";
+import { dbTs, empHoursAll, loadXlsx, purgeEmpTs, useDataTick } from "../core/db.jsx";
 import { DEPTS, fmtH, isLeaveTask, isResigned, LEAVE_TASKS, NO_PROJECT, norm, OT_TASKS, roleHistoryOf, roleInfo, roleLabel, ROLES, roleTitle, supportList, taskText, uid, useIsMobile, withRoleHistory, levelHistoryOf, withLevelHistory, roleLevels, levelText } from "../core/domain.jsx";
 import { ConfirmDialog, DateField, btnBase, btnGhost, btnPrimary, iconBtn, inputCls, selectCls } from "../core/ui.jsx";
 import { SupportPanel } from "../shared/support.jsx";
@@ -66,31 +67,6 @@ export const copyText = async (text) => {
   } catch { return false; }
 };
 
-/* v13.95 — tên dự án trên một dòng: hiện đủ bao nhiêu tên thì hiện bấy nhiêu, phần còn lại ghi "+N" (không cắt giữa tên). */
-function ProjNames({ names }) {
-  const ref = useRef(null);
-  const key = names.join("|");
-  useLayoutEffect(() => {
-    const box = ref.current; if (!box) return;
-    const fit = () => {
-      const els = [...box.querySelectorAll("[data-nm]")], more = box.querySelector("[data-more]");
-      els.forEach((x) => { x.style.display = ""; });
-      more.textContent = "";
-      let n = els.length;
-      while (n > 0 && box.scrollWidth > box.clientWidth + 1) { n -= 1; els[n].style.display = "none"; more.textContent = n ? `+${els.length - n}` : ""; }
-    };
-    fit();
-    const ro = new ResizeObserver(fit); ro.observe(box);
-    return () => ro.disconnect();
-  }, [key]);
-  return (
-    <span ref={ref} className="flex min-w-0 flex-1 overflow-hidden whitespace-nowrap text-slate-400">
-      {names.map((n, i) => <span key={`${n}|${i}`} data-nm="">{i > 0 && <span className="px-1.5 text-slate-600">·</span>}{n}</span>)}
-      <span data-more="" className="pl-2 text-slate-300" />
-    </span>
-  );
-}
-
 export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = null, limited = false, task = null }) {
   /* v9.3 — limited = trưởng phòng: chỉ thấy nhân viên phòng mình (cfg đã lọc), chỉ giao / gỡ dự án; không xem tài khoản, mật khẩu,
      không thêm / sửa / xoá / cho nghỉ việc. Ghi qua hàm SQL artius_emp_projects_set (kiểm tra đúng phòng ban). */
@@ -116,9 +92,20 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
   const [adding, setAdding] = useState(false);
   const [pq, setPq] = useState("");
   const [xlMenu, setXlMenu] = useState(false);
+  const [quick, setQuick] = useState(null);   // v13.98 — nút + trên dòng: bảng chọn dự án { eid, q, ask, x, top, bottom }
+  const [askPid, setAskPid] = useState(null); // khung chi tiết: đang hỏi có / không ngay tại dự án sắp gỡ
+  useEffect(() => {
+    if (!quick) return;
+    const off = () => setQuick(null);
+    const down = (e) => { if (!e.target.closest?.("[data-quick], [data-quickbtn]")) off(); };
+    const esc = (e) => { if (e.key === "Escape") off(); };
+    const w0 = window.innerWidth, rs = () => { if (window.innerWidth !== w0) off(); };
+    document.addEventListener("mousedown", down); document.addEventListener("keydown", esc); window.addEventListener("scroll", off); window.addEventListener("resize", rs);
+    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", esc); window.removeEventListener("scroll", off); window.removeEventListener("resize", rs); };
+  }, [!!quick]); // eslint-disable-line react-hooks/exhaustive-deps
   const lvFile = useRef(null);
   const isWide = !useIsMobile();   // v12.28 — điện thoại: không tự bật bàn phím khi mở danh sách dự án
-  const openSide = (id) => { setSelId((c) => (c === id ? null : id)); setAdding(false); setPq(""); setShown({}); };
+  const openSide = (id) => { setSelId((c) => (c === id ? null : id)); setAdding(false); setAskPid(null); setPq(""); setShown({}); };
   useEffect(() => {
     if (!xlMenu) return;
     const close = () => setXlMenu(false);
@@ -163,23 +150,22 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
   const toggleShown = (id) => setShown((m) => ({ ...m, [id]: !m[id] }));
   const takenUsernames = (exceptAccId) => new Set((accounts || []).filter((a) => a.id !== exceptAccId).map((a) => a.username));
 
-  /* Dự án đang tham gia: dự án nhân sự đã GỬI ít nhất 1 giờ trong tháng này (tự động theo giờ công) */
-  const now = new Date();
-  const thisYm = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
+  /* v13.98 — giờ theo dự án của từng người trong 30 ngày gần đây (cả ngày chưa gửi): { empId: { projectId: giờ } } */
   const empIdsKey = cfg.employees.map((e) => e.id).join(",");
   const dataTick = useDataTick();
-  const projByEmp = useMemo(() => {
-    const label = new Map(cfg.projects.map((p) => [p.id, p.code ? `[${p.code}] ${p.name}` : p.name]));
-    const map = new Map();
+  const today = fmt(new Date());
+  const hrs30 = useMemo(() => {
+    const end = parseD(today), lo = fmt(addDays(end, -29));
+    const yms = [...new Set([lo.slice(0, 7), fmt(addDays(end, -15)).slice(0, 7), today.slice(0, 7)])];
+    const out = {};
     for (const e of cfg.employees) {
-      const pids = new Set();
-      for (const r of dbTsSent(e.id, thisYm)?.rows || []) {   // v1.9: chỉ tính giờ đã gửi
-        if (label.has(r.projectId) && Object.values(r.days || {}).some((v) => v > 0)) pids.add(r.projectId);
+      const m = (out[e.id] = {});
+      for (const ym of yms) for (const row of dbTs(e.id, ym)?.rows || []) for (const [d, h] of Object.entries(row.days || {})) {
+        if (row.projectId && d >= lo && d <= today && Number(h) > 0) m[row.projectId] = (m[row.projectId] || 0) + Number(h);
       }
-      map.set(e.id, [...pids].map((id) => label.get(id)));
     }
-    return map;
-  }, [empIdsKey, cfg.projects, thisYm, dataTick]); // eslint-disable-line react-hooks/exhaustive-deps
+    return out;
+  }, [empIdsKey, today, dataTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ---- lọc và gom nhóm ---- */
   const statusOf = (e) => { const a = accByEmp.get(e.id); return !a ? "none" : a.disabled ? "locked" : "active"; };
@@ -296,13 +282,13 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
   }, [!!dlg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // v13.95 — Esc đóng khung chi tiết (khi không có hộp nào đang mở đè lên)
-  const boxOpen = !!(dlg || resignDlg || delDlg || lvImport);
+  const boxOpen = !!(dlg || resignDlg || delDlg || lvImport || quick);
   useEffect(() => {
     if (!selId || boxOpen) return;
-    const h = (e) => { if (e.key === "Escape") setSelId(null); };
+    const h = (e) => { if (e.key !== "Escape") return; if (askPid) setAskPid(null); else setSelId(null); };
     document.addEventListener("keydown", h);
     return () => document.removeEventListener("keydown", h);
-  }, [selId, boxOpen]);
+  }, [selId, boxOpen, askPid]);
 
   /* Khoá / mở khoá: người bị khoá không đăng nhập được, giờ công đã chấm giữ nguyên */
   const toggleLock = async (a) => {
@@ -461,7 +447,14 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
   };
 
   const panelCls = "rounded-xl border border-slate-800 bg-slate-900";
-  const COLS = "md:grid md:grid-cols-[minmax(150px,220px)_minmax(130px,220px)_minmax(0,1fr)_16px] md:items-center md:gap-4";
+  /* cột: mã · tên · vai trò · cấp · số dự án · 4 dự án nhiều giờ nhất · chỗ cho nút + và mũi tên.
+     Đang mở khung chi tiết thì bảng hẹp lại nên chỉ chia cột từ màn hình 2xl. Trưởng phòng không thấy cấp. */
+  const narrow = !!selId;
+  const COLS = narrow
+    ? (limited ? "2xl:grid 2xl:grid-cols-[56px_minmax(140px,190px)_minmax(130px,190px)_44px_minmax(0,1fr)_64px] 2xl:items-center 2xl:gap-4" : "2xl:grid 2xl:grid-cols-[56px_minmax(140px,190px)_minmax(130px,190px)_70px_44px_minmax(0,1fr)_64px] 2xl:items-center 2xl:gap-4")
+    : (limited ? "lg:grid lg:grid-cols-[56px_minmax(140px,190px)_minmax(130px,190px)_44px_minmax(0,1fr)_64px] lg:items-center lg:gap-4" : "lg:grid lg:grid-cols-[56px_minmax(140px,190px)_minmax(130px,190px)_70px_44px_minmax(0,1fr)_64px] lg:items-center lg:gap-4");
+  const wideOnly = narrow ? "hidden 2xl:block" : "hidden lg:block", slimOnly = narrow ? "2xl:hidden" : "lg:hidden";
+  const TOP_N = 4;
   // v7.3: nhãn cấp quyền (Nhân viên thì không hiện)
   const LV_CLS = { head: "border-sky-800 bg-sky-950 text-sky-300", bod: "border-violet-800 bg-violet-950 text-violet-300", admin: "border-teal-800 bg-teal-950 text-teal-300" };
   const lvBadge = (a) => { const k = accessOfAcc(a); return k === "emp" ? null : <span className={`rounded border px-1.5 py-0.5 text-[10px] ${LV_CLS[k]}`}>{accessLabel(k)}</span>; };
@@ -486,35 +479,85 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
     const k = statusOf(e);
     return k === "locked" ? lockedBadge : k === "none" ? <span className={amberTag}>Chưa có tài khoản</span> : null;
   };
+  const tick = (on) => <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border ${on ? "border-teal-600 bg-teal-600 text-white" : "border-slate-600"}`}>{on && <Check size={12} />}</span>;
   const projOf = (pid) => cfg.projects.find((x) => x.id === pid);
   const empRow = (e) => {
-    const open = empProjs(e).map(projOf).filter((p) => p.active);
+    const open = empProjs(e).map(projOf).filter((p) => p.active), on = selId === e.id, q1 = quick?.eid === e.id;
+    const h = hrs30[e.id] || {};
+    const top = (e.allProjects ? cfg.projects.filter((p) => p.active) : open).filter((p) => h[p.id] > 0).sort((a, b) => h[b.id] - h[a.id]).slice(0, TOP_N);
+    const code = e.code || "";
     return (
-      <button key={e.id} type="button" onClick={() => openSide(e.id)} aria-expanded={selId === e.id}
-        className={`block w-full border-t border-slate-800 px-3.5 py-2.5 text-left text-sm ${selId === e.id ? "bg-slate-800" : "hover:bg-slate-800/40"} ${COLS}`}>
-        <span className="block min-w-0">
-          <span className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${accByEmp.get(e.id)?.disabled ? "text-slate-500" : "text-slate-100"}`}>{e.name} {accTag(e)}</span>
-          {e.code && <span className="block text-xs text-slate-500">{e.code}</span>}
+      <div key={e.id} data-emp={e.id} className={`relative border-t border-slate-800 ${on ? "bg-slate-800" : "hover:bg-slate-800/40"}`}>
+        <button type="button" onClick={() => openSide(e.id)} aria-expanded={on} className={`block min-h-[46px] w-full px-3.5 py-2 text-left text-sm ${COLS}`}>
+          <span className={`text-[13px] tabular-nums text-slate-500 ${wideOnly}`}>{code}</span>
+          <span className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ${slimOnly === "2xl:hidden" ? "pr-20 2xl:pr-0" : "pr-20 lg:pr-0"} ${accByEmp.get(e.id)?.disabled ? "text-slate-500" : "text-slate-100"}`}>
+            <span>{e.name}</span>{code && <span className={`text-xs text-slate-500 ${slimOnly}`}>{code}</span>}{accTag(e)}
+          </span>
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-slate-300">
+            <span>{roleText(e)}</span>
+            <span className={`text-slate-400 ${slimOnly}`}>{!limited && e.level ? `${e.level}, ` : ""}{e.allProjects ? "tất cả dự án" : `${open.length} dự án`}</span>
+            {e.noPlan && <span className={amberTag}>Không tính KH</span>}
+          </span>
+          {!limited && <span className={`tabular-nums text-slate-300 ${wideOnly}`}>{e.level || (lackLevel(e) ? <span className="text-xs text-amber-400">Chưa có</span> : <span className="text-slate-600">—</span>)}</span>}
+          <span data-count="" className={`tabular-nums ${wideOnly} ${e.allProjects ? "text-[13px] text-slate-300" : open.length ? "text-[15px] text-slate-100" : "text-[15px] text-amber-400"}`}>{e.allProjects ? "Tất cả" : open.length}</span>
+          <span data-top="" className={`mt-1 flex min-w-0 flex-col items-start gap-y-0.5 text-[13px] text-slate-300 ${narrow ? "2xl:mt-0 2xl:flex-row 2xl:flex-wrap 2xl:items-center" : "lg:mt-0 lg:flex-row lg:flex-wrap lg:items-center"}`}>
+            {top.map((p, i) => (
+              <span key={p.id} className="inline-flex items-center"><span>{p.name}<span className="ml-1.5 whitespace-nowrap tabular-nums text-slate-500">{fmtH(h[p.id])} h</span></span>
+                {i < top.length - 1 && <span aria-hidden="true" className={`mx-3 h-3.5 w-0.5 shrink-0 rounded-sm bg-slate-600 ${wideOnly}`} />}</span>
+            ))}
+            {!top.length && (e.allProjects || open.length ? <span className="text-slate-500">Chưa có giờ</span> : <span className="text-amber-400">Chưa giao dự án</span>)}
+          </span>
+        </button>
+        <span className={`pointer-events-none absolute right-3.5 top-1.5 flex h-9 items-center gap-2 text-slate-600 ${narrow ? "2xl:inset-y-0 2xl:h-auto" : "lg:inset-y-0 lg:h-auto"}`}>
+          {/* nằm ngoài nút của dòng (không lồng nút trong nút) */}
+          {!readOnly && !e.allProjects && (
+            <button type="button" data-quickbtn="" title="Thêm dự án" aria-label={`Thêm dự án cho ${e.name}`} aria-expanded={q1}
+              onClick={(ev) => { const b = ev.currentTarget.getBoundingClientRect(); setQuick((c) => (c?.eid === e.id ? null : { eid: e.id, q: "", ask: null, x: b.right, top: b.top, bottom: b.bottom })); }}
+              className={`pointer-events-auto flex h-9 w-9 items-center justify-center rounded-md ${q1 ? "bg-teal-600 text-white" : "text-slate-400 hover:bg-slate-700 hover:text-teal-300"}`}><span><Plus size={16} /></span></button>
+          )}
+          <ChevronRight size={16} />
         </span>
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-slate-400">
-          <span>{roleText(e)}{!limited && e.level ? <span className="text-slate-500"> · {e.level}</span> : ""}</span>
-          {lackLevel(e) && <span className={amberTag}>Chưa có cấp</span>}
-          {e.noPlan && <span className={amberTag}>Không tính KH</span>}
-        </span>
-        <span className="mt-1 flex min-w-0 items-baseline gap-3 text-[13px] md:mt-0">
-          {e.allProjects ? <span className="text-slate-300">Tất cả dự án</span>
-            : open.length ? <><span className="w-14 shrink-0 text-slate-300">{open.length} dự án</span><ProjNames names={open.map((p) => p.name)} /></>
-            : <span className="text-amber-400">Chưa giao dự án</span>}
-        </span>
-        <span className="hidden text-slate-600 md:block"><ChevronRight size={16} /></span>
-      </button>
+      </div>
     );
   };
+  /* hỏi có / không ngay tại dòng dự án sắp gỡ (dùng ở bảng chọn nhanh và khung chi tiết) */
+  const yesNo = (name, onYes, onNo) => (
+    <span className="flex shrink-0 gap-1">
+      <button type="button" onClick={onYes} aria-label={`Có, gỡ ${name}`} className="h-8 rounded-md bg-rose-600 px-3 font-medium text-white hover:bg-rose-500">Có</button>
+      <button type="button" autoFocus onClick={onNo} aria-label={`Không gỡ ${name}`} className="h-8 rounded-md border border-slate-600 px-2.5 text-slate-200 hover:border-slate-500">Không</button>
+    </span>
+  );
+  /* nút + trên dòng: tích chọn dự án ngay tại bảng */
+  const quickBox = quick && (() => {
+    const e = actList.find((x) => x.id === quick.eid); if (!e) return null;
+    const mine = empProjs(e), k = norm(quick.q.trim());
+    const cand = cfg.projects.filter((p) => p.active && (!k || norm(`${p.code || ""} ${p.name} ${p.client || ""}`).includes(k)));
+    // mở về phía rộng hơn, thấp quá thì thu ngắn danh sách chứ không đè lên nút +
+    const roomB = window.innerHeight - quick.bottom - 12, roomT = quick.top - 12, below = roomB >= 380 || roomB >= roomT;
+    return createPortal(
+      <div data-quick="" role="dialog" aria-label={`Thêm dự án cho ${e.name}`} className="fixed z-40 w-[340px] max-w-[calc(100vw-16px)] rounded-xl border border-slate-600 bg-slate-800 p-2 shadow-2xl"
+        style={{ left: Math.max(8, Math.min(window.innerWidth - 348, quick.x - 340)), ...(below ? { top: quick.bottom + 4 } : { bottom: window.innerHeight - quick.top + 4 }) }}>
+        <input autoFocus={isWide} value={quick.q} onChange={(ev) => setQuick({ ...quick, q: ev.target.value, ask: null })} placeholder="Tìm dự án" aria-label="Tìm dự án" className={`mb-1 ${inputCls}`} />
+        <div className="overflow-y-auto" style={{ maxHeight: Math.max(120, Math.min(300, (below ? roomB : roomT) - 70)) }}>
+          {cand.map((p) => { const on = mine.includes(p.id);
+            if (quick.ask === p.id) return (
+              <div key={p.id} className="flex min-h-[42px] items-center gap-2 px-2 text-[13px] text-slate-100"><span className="min-w-0 flex-1">{p.name}</span>
+                {yesNo(p.name, () => { setQuick({ ...quick, ask: null }); setEmpProjs(e.id, mine.filter((x) => x !== p.id)); }, () => setQuick({ ...quick, ask: null }))}</div>
+            );
+            return (
+              <button key={p.id} type="button" role="checkbox" aria-checked={on} onClick={() => (on ? setQuick({ ...quick, ask: p.id }) : setEmpProjs(e.id, [...mine, p.id]))}
+                className="flex min-h-[42px] w-full items-center gap-2.5 rounded-md px-2 text-left text-[13px] text-slate-100 hover:bg-slate-700">
+                {tick(on)}<span className="w-[66px] shrink-0 break-words text-xs tabular-nums text-slate-400">{p.code}</span><span className="min-w-0 flex-1">{p.name}</span>
+              </button>
+            ); })}
+          {!cand.length && <div className="px-2 py-3 text-[13px] text-slate-400">Không có dự án khớp.</div>}
+        </div>
+      </div>, document.body);
+  })();
 
   /* khung chi tiết một người */
   const sel = sub === "emp" ? actList.find((e) => e.id === selId) || null : null;
   const sideBtn = "flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-slate-100";
-  const tick = (on) => <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border ${on ? "border-teal-600 bg-teal-600 text-white" : "border-slate-600"}`}>{on && <Check size={12} />}</span>;
   const sidePanel = sel && (() => {
     const e = sel, a = accByEmp.get(e.id), mine = empProjs(e);
     const open = mine.map(projOf).filter((p) => p.active), closed = mine.map(projOf).filter((p) => !p.active);
@@ -524,7 +567,8 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
       <div key={p.id} className="flex min-h-[40px] items-center gap-2 text-[13px]">
         <span className="w-[72px] shrink-0 break-words text-slate-500">{p.code}</span>
         <span className={`min-w-0 flex-1 ${p.active ? "text-slate-200" : "text-slate-500"}`}>{p.name}</span>
-        <button type="button" onClick={() => setEmpProjs(e.id, mine.filter((x) => x !== p.id))} title="Gỡ dự án" aria-label={`Gỡ ${p.name}`} className={`${sideBtn} hover:text-rose-300`}><X size={14} /></button>
+        {askPid === p.id ? yesNo(p.name, () => { setAskPid(null); setEmpProjs(e.id, mine.filter((x) => x !== p.id)); }, () => setAskPid(null))
+          : <button type="button" onClick={() => setAskPid(p.id)} title="Gỡ dự án" aria-label={`Gỡ ${p.name}`} className={`${sideBtn} hover:text-rose-300`}><X size={14} /></button>}
       </div>
     );
     const wideBtn = "flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-slate-300 hover:bg-slate-800";
@@ -642,7 +686,7 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
         </>}
       </div>
       {visible.length !== actList.length && <div className="px-3.5 pb-2 text-xs text-slate-500">{visible.length} / {actList.length} nhân sự</div>}
-      <div className={`hidden px-3.5 pb-2 text-xs text-slate-500 ${COLS}`}><span>Nhân sự</span><span>{limited ? "Vai trò" : "Vai trò · cấp"}</span><span>Dự án đang tham gia</span></div>
+      <div className={`hidden px-3.5 pb-2 text-xs text-slate-500 ${COLS}`}><span>Mã</span><span>Nhân sự</span><span>Vai trò</span>{!limited && <span>Cấp</span>}<span>Dự án</span><span>4 dự án nhiều giờ nhất, 30 ngày gần đây</span><span /></div>
       {actList.length === 0 ? <div className="border-t border-slate-800 px-4 py-7 text-center text-sm text-slate-500">Chưa có nhân sự.</div>
         : groups.length === 0 ? <div className="border-t border-slate-800 px-4 py-7 text-center text-sm text-slate-500">Không có nhân sự khớp bộ lọc.</div>
         : groups.map((g) => (
@@ -655,6 +699,7 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
         ))}
     </div>
     {sidePanel}
+    {quickBox}
     </div>
   );
 

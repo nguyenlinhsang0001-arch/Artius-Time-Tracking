@@ -1,6 +1,9 @@
 
 /* ============================================================
    ARTIUS — Quản lý giờ công theo dự án · v13.97
+   Mới ở v13.98 — BẢNG NHÂN SỰ: THÊM NHANH DỰ ÁN .
+     · Cột: mã, tên, vai trò, cấp (tách khỏi vai trò), số dự án, 4 dự án nhiều giờ nhất trong 30 ngày (tính cả ngày chưa gửi, chỉ dự án đang tham gia và đang mở).
+     · Nút + cạnh mũi tên: tích chọn dự án ngay tại bảng. Gỡ dự án (ở bảng chọn và khung chi tiết) hỏi có / không tại chỗ. Không đổi database.
    Mới ở v13.97 — KHUNG CHI TIẾT DỰ ÁN: MỘT CÂY BÚT SỬA HẾT, ĐỊNH MỨC DỄ ĐỌC .
      · Cây bút mở một hộp: mã, tên, chủ đầu tư, quản lý, giờ dự kiến, hạn từng giai đoạn, lịch sử đổi hạn, Xoá dự án (features/ProjectFormDialog.jsx, thay ProjectScheduleDialog).
      · Bảng: sắp xếp nhanh trên tiêu đề cột (mã, nhân sự, giờ, % dự kiến, hạn); nút + thêm nhân sự ở từng dòng (bên trái số Tổng); gỡ nhân sự hỏi có / không tại chỗ.
