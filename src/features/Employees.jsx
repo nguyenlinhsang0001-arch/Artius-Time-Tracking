@@ -92,7 +92,7 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
   const [adding, setAdding] = useState(false);
   const [pq, setPq] = useState("");
   const [xlMenu, setXlMenu] = useState(false);
-  const [quick, setQuick] = useState(null);   // v13.98 — nút + trên dòng: bảng chọn dự án { eid, q, ask, x, top, bottom }
+  const [quick, setQuick] = useState(null);   // v13.98 — chấm tròn trên dòng: bảng chọn dự án { eid, q, ask, x, top, bottom }
   const [askPid, setAskPid] = useState(null); // khung chi tiết: đang hỏi có / không ngay tại dự án sắp gỡ
   useEffect(() => {
     if (!quick) return;
@@ -447,14 +447,18 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
   };
 
   const panelCls = "rounded-xl border border-slate-800 bg-slate-900";
-  /* cột: mã · tên · vai trò · cấp · số dự án · 4 dự án nhiều giờ nhất · chỗ cho nút + và mũi tên.
+  /* cột: mã · tên · vai trò · cấp · số dự án · 4 dự án nhiều giờ nhất · chỗ cho mũi tên.
      Đang mở khung chi tiết thì bảng hẹp lại nên chỉ chia cột từ màn hình 2xl. Trưởng phòng không thấy cấp. */
   const narrow = !!selId;
   const COLS = narrow
-    ? (limited ? "2xl:grid 2xl:grid-cols-[56px_minmax(140px,190px)_minmax(130px,190px)_44px_minmax(0,1fr)_64px] 2xl:items-center 2xl:gap-4" : "2xl:grid 2xl:grid-cols-[56px_minmax(140px,190px)_minmax(130px,190px)_70px_44px_minmax(0,1fr)_64px] 2xl:items-center 2xl:gap-4")
-    : (limited ? "lg:grid lg:grid-cols-[56px_minmax(140px,190px)_minmax(130px,190px)_44px_minmax(0,1fr)_64px] lg:items-center lg:gap-4" : "lg:grid lg:grid-cols-[56px_minmax(140px,190px)_minmax(130px,190px)_70px_44px_minmax(0,1fr)_64px] lg:items-center lg:gap-4");
+    ? (limited ? "2xl:grid 2xl:grid-cols-[56px_minmax(140px,190px)_minmax(130px,190px)_44px_minmax(0,1fr)_24px] 2xl:items-center 2xl:gap-4" : "2xl:grid 2xl:grid-cols-[56px_minmax(140px,190px)_minmax(130px,190px)_70px_44px_minmax(0,1fr)_24px] 2xl:items-center 2xl:gap-4")
+    : (limited ? "lg:grid lg:grid-cols-[56px_minmax(140px,190px)_minmax(130px,190px)_44px_minmax(0,1fr)_24px] lg:items-center lg:gap-4" : "lg:grid lg:grid-cols-[56px_minmax(140px,190px)_minmax(130px,190px)_70px_44px_minmax(0,1fr)_24px] lg:items-center lg:gap-4");
   const wideOnly = narrow ? "hidden 2xl:block" : "hidden lg:block", slimOnly = narrow ? "2xl:hidden" : "lg:hidden";
   const TOP_N = 4;
+  /* v13.99 — nút thêm nhanh là chấm tròn bên trái tên. Màn hẹp: cả dòng thụt vào; màn rộng: chỉ ô tên thụt vào */
+  const rowPad = readOnly ? "px-3.5" : narrow ? "pl-10 pr-3.5 2xl:pl-3.5" : "pl-10 pr-3.5 lg:pl-3.5";
+  const namePad = readOnly ? "" : narrow ? "2xl:pl-7" : "lg:pl-7";
+  const dotPos = narrow ? "left-2.5 2xl:inset-y-0 2xl:left-[82px] 2xl:my-auto" : "left-2.5 lg:inset-y-0 lg:left-[82px] lg:my-auto";
   // v7.3: nhãn cấp quyền (Nhân viên thì không hiện)
   const LV_CLS = { head: "border-sky-800 bg-sky-950 text-sky-300", bod: "border-violet-800 bg-violet-950 text-violet-300", admin: "border-teal-800 bg-teal-950 text-teal-300" };
   const lvBadge = (a) => { const k = accessOfAcc(a); return k === "emp" ? null : <span className={`rounded border px-1.5 py-0.5 text-[10px] ${LV_CLS[k]}`}>{accessLabel(k)}</span>; };
@@ -488,9 +492,9 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
     const code = e.code || "";
     return (
       <div key={e.id} data-emp={e.id} className={`relative border-t border-slate-800 ${on ? "bg-slate-800" : "hover:bg-slate-800/40"}`}>
-        <button type="button" onClick={() => openSide(e.id)} aria-expanded={on} className={`block min-h-[46px] w-full px-3.5 py-2 text-left text-sm ${COLS}`}>
+        <button type="button" onClick={() => openSide(e.id)} aria-expanded={on} className={`block min-h-[46px] w-full py-2 text-left text-sm ${rowPad} ${COLS}`}>
           <span className={`text-[13px] tabular-nums text-slate-500 ${wideOnly}`}>{code}</span>
-          <span className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ${slimOnly === "2xl:hidden" ? "pr-20 2xl:pr-0" : "pr-20 lg:pr-0"} ${accByEmp.get(e.id)?.disabled ? "text-slate-500" : "text-slate-100"}`}>
+          <span className={`flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ${namePad} ${slimOnly === "2xl:hidden" ? "pr-8 2xl:pr-0" : "pr-8 lg:pr-0"} ${accByEmp.get(e.id)?.disabled ? "text-slate-500" : "text-slate-100"}`}>
             <span>{e.name}</span>{code && <span className={`text-xs text-slate-500 ${slimOnly}`}>{code}</span>}{accTag(e)}
           </span>
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-slate-300">
@@ -508,13 +512,13 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
             {!top.length && (e.allProjects || open.length ? <span className="text-slate-500">Chưa có giờ</span> : <span className="text-amber-400">Chưa giao dự án</span>)}
           </span>
         </button>
+        {/* nằm ngoài nút của dòng (không lồng nút trong nút) */}
+        {!readOnly && !e.allProjects && (
+          <button type="button" data-quickbtn="" title="Thêm dự án" aria-label={`Thêm dự án cho ${e.name}`} aria-expanded={q1}
+            onClick={(ev) => { const b = ev.currentTarget.getBoundingClientRect(); setQuick((c) => (c?.eid === e.id ? null : { eid: e.id, q: "", ask: null, x: b.left, top: b.top, bottom: b.bottom })); }}
+            className={`group absolute top-0 flex h-9 w-7 items-center justify-center rounded-md ${dotPos} ${q1 ? "bg-teal-600 text-white" : "text-slate-400 hover:bg-slate-700 hover:text-teal-300"}`}><span aria-hidden="true" className={`h-2.5 w-2.5 rounded-full bg-current ${q1 ? "" : "opacity-[0.65] group-hover:opacity-100"}`} /></button>
+        )}
         <span className={`pointer-events-none absolute right-3.5 top-1.5 flex h-9 items-center gap-2 text-slate-600 ${narrow ? "2xl:inset-y-0 2xl:h-auto" : "lg:inset-y-0 lg:h-auto"}`}>
-          {/* nằm ngoài nút của dòng (không lồng nút trong nút) */}
-          {!readOnly && !e.allProjects && (
-            <button type="button" data-quickbtn="" title="Thêm dự án" aria-label={`Thêm dự án cho ${e.name}`} aria-expanded={q1}
-              onClick={(ev) => { const b = ev.currentTarget.getBoundingClientRect(); setQuick((c) => (c?.eid === e.id ? null : { eid: e.id, q: "", ask: null, x: b.right, top: b.top, bottom: b.bottom })); }}
-              className={`pointer-events-auto flex h-9 w-9 items-center justify-center rounded-md ${q1 ? "bg-teal-600 text-white" : "text-slate-400 hover:bg-slate-700 hover:text-teal-300"}`}><span><Plus size={16} /></span></button>
-          )}
           <ChevronRight size={16} />
         </span>
       </div>
@@ -527,7 +531,7 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
       <button type="button" autoFocus onClick={onNo} aria-label={`Không gỡ ${name}`} className="h-8 rounded-md border border-slate-600 px-2.5 text-slate-200 hover:border-slate-500">Không</button>
     </span>
   );
-  /* nút + trên dòng: tích chọn dự án ngay tại bảng */
+  /* chấm tròn trên dòng: tích chọn dự án ngay tại bảng */
   const quickBox = quick && (() => {
     const e = actList.find((x) => x.id === quick.eid); if (!e) return null;
     const mine = empProjs(e), k = norm(quick.q.trim());
@@ -536,7 +540,7 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
     const roomB = window.innerHeight - quick.bottom - 12, roomT = quick.top - 12, below = roomB >= 380 || roomB >= roomT;
     return createPortal(
       <div data-quick="" role="dialog" aria-label={`Thêm dự án cho ${e.name}`} className="fixed z-40 w-[340px] max-w-[calc(100vw-16px)] rounded-xl border border-slate-600 bg-slate-800 p-2 shadow-2xl"
-        style={{ left: Math.max(8, Math.min(window.innerWidth - 348, quick.x - 340)), ...(below ? { top: quick.bottom + 4 } : { bottom: window.innerHeight - quick.top + 4 }) }}>
+        style={{ left: Math.max(8, Math.min(window.innerWidth - 348, quick.x)), ...(below ? { top: quick.bottom + 4 } : { bottom: window.innerHeight - quick.top + 4 }) }}>
         <input autoFocus={isWide} value={quick.q} onChange={(ev) => setQuick({ ...quick, q: ev.target.value, ask: null })} placeholder="Tìm dự án" aria-label="Tìm dự án" className={`mb-1 ${inputCls}`} />
         <div className="overflow-y-auto" style={{ maxHeight: Math.max(120, Math.min(300, (below ? roomB : roomT) - 70)) }}>
           {cand.map((p) => { const on = mine.includes(p.id);
@@ -686,7 +690,7 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
         </>}
       </div>
       {visible.length !== actList.length && <div className="px-3.5 pb-2 text-xs text-slate-500">{visible.length} / {actList.length} nhân sự</div>}
-      <div className={`hidden px-3.5 pb-2 text-xs text-slate-500 ${COLS}`}><span>Mã</span><span>Nhân sự</span><span>Vai trò</span>{!limited && <span>Cấp</span>}<span>Dự án</span><span>4 dự án nhiều giờ nhất, 30 ngày gần đây</span><span /></div>
+      <div className={`hidden px-3.5 pb-2 text-xs text-slate-500 ${COLS}`}><span>Mã</span><span className={namePad}>Nhân sự</span><span>Vai trò</span>{!limited && <span>Cấp</span>}<span>Dự án</span><span>4 dự án nhiều giờ nhất, 30 ngày gần đây</span><span /></div>
       {actList.length === 0 ? <div className="border-t border-slate-800 px-4 py-7 text-center text-sm text-slate-500">Chưa có nhân sự.</div>
         : groups.length === 0 ? <div className="border-t border-slate-800 px-4 py-7 text-center text-sm text-slate-500">Không có nhân sự khớp bộ lọc.</div>
         : groups.map((g) => (

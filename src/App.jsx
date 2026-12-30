@@ -1,6 +1,8 @@
 
 /* ============================================================
    ARTIUS — Quản lý giờ công theo dự án · v13.97
+   Mới ở v13.99 — BẢNG NHÂN SỰ: NÚT THÊM NHANH THÀNH CHẤM TRÒN .
+     · Nút thêm dự án chuyển sang bên trái tên, đổi dấu + thành chấm tròn mờ đi 35% (rê chuột hoặc đang mở thì rõ). Không đổi database.
    Mới ở v13.98 — BẢNG NHÂN SỰ: THÊM NHANH DỰ ÁN .
      · Cột: mã, tên, vai trò, cấp (tách khỏi vai trò), số dự án, 4 dự án nhiều giờ nhất trong 30 ngày (tính cả ngày chưa gửi, chỉ dự án đang tham gia và đang mở).
      · Nút + cạnh mũi tên: tích chọn dự án ngay tại bảng. Gỡ dự án (ở bảng chọn và khung chi tiết) hỏi có / không tại chỗ. Không đổi database.
