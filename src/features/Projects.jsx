@@ -2,13 +2,13 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
-  Plus, Trash2, ChevronDown, Lock, Pencil, Check, X, Unlock, Loader2, Percent, CalendarClock,
+  Plus, Trash2, ChevronDown, ChevronRight, Pencil, Check, X, Loader2, Percent,
 } from "lucide-react";
 import { dLabel, fmt } from "../core/date.jsx";
 import { DB, sentRows, useDataTick, useUsage } from "../core/db.jsx";
 import { serverHours } from "../data.js";
 import { DEFAULT_PHASE, NO_PROJECT, PHASES, budgetTotal, cleanBudgets, empHasProj, fmtH, isLeaveTask, isResigned, norm, projBudgets, projPhaseIsOpen, roleTitle, supportList, tone, uid, useIsMobile } from "../core/domain.jsx";
-import { ConfirmDialog, Panel, btnGhost, btnPrimary, iconBtn, inputCls } from "../core/ui.jsx";
+import { ConfirmDialog, btnGhost, btnPrimary, inputCls, selectCls } from "../core/ui.jsx";
 import { moveInList, sortByProjOrder, useProjOrder, useRowDrag } from "../shared/rowDrag.jsx";
 import { SupportDialog, supHours } from "../shared/support.jsx";
 import { QuotaDialog } from "./QuotaDialog.jsx";   // v13.83
@@ -21,106 +21,25 @@ import { DEADLINE_SQL_HINT, logDeadlines } from "./deadlineStore.js";
 /* ============================ DỰ ÁN ============================ */
 export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = false, readOnly = false }) {
   const [supFor, setSupFor] = useState(null);   // v8.7: dự án đang mở hộp "+ Hỗ trợ"
-  const [name, setName] = useState(""); const [code, setCode] = useState(""); const [client, setClient] = useState("");
-  const [budgets, setBudgets] = useState({});   // giờ công dự kiến theo phase
+  const [form, setForm] = useState(null);       // v13.96: hộp thêm / sửa dự án { id (null = thêm), code, name, client, budgets }
+  const [saving, setSaving] = useState(false);
   const [quotaFor, setQuotaFor] = useState(null);   // v13.83: dự án đang mở khung định mức
   const [schedFor, setSchedFor] = useState(null);   // v13.84: dự án đang mở khung Quản lý dự án & hạn giai đoạn
-  const [editId, setEditId] = useState(null);
-  const [draft, setDraft] = useState({});
+  /* v13.96 — tìm, lọc, dự án đang mở khung chi tiết, đang chọn thêm nhân sự, có mở nhóm Đã đóng không */
+  const [q, setQ] = useState("");
+  const [flt, setFlt] = useState("");
+  const [selId, setSelId] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [mq, setMq] = useState("");
+  const [showClosed, setShowClosed] = useState(false);
   const dataTick = useDataTick();
   const isWide = !useIsMobile();
-  /* v6.9 — nhân sự tham gia dự án: mũi tên ⌄ dưới tên dự án mở danh sách "Tên · Vai trò"; + Nhân sự / ✕ để giao, gỡ
-     (cùng dữ liệu với cột "Dự án đang tham gia" ở tab Nhân sự: employee.projects) */
-  const [teamOpen, setTeamOpen] = useState(() => new Set());
-  const [tp, setTp] = useState(null);   // { pid, q, x, y, top }
-  useEffect(() => {
-    if (!tp) return;
-    const close = () => setTp(null);
-    const esc = (ev) => { if (ev.key === "Escape") setTp(null); };
-    /* v12.28 — chỉ đóng khi BỀ NGANG đổi (xoay máy, kéo cửa sổ). Trước đây đóng ở mọi lần resize, mà trên điện thoại
-       bàn phím ảo bật lên hoặc thanh địa chỉ co giãn khi cuộn đều đổi chiều cao và phát resize — bảng vừa mở đã tự tắt. */
-    const w0 = window.innerWidth;
-    const onResize = () => { if (window.innerWidth !== w0) close(); };
-    document.addEventListener("click", close); document.addEventListener("keydown", esc); window.addEventListener("resize", onResize);
-    return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", esc); window.removeEventListener("resize", onResize); };
-  }, [!!tp]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* v6.9 — nhân sự tham gia dự án: cùng dữ liệu với "Dự án đang tham gia" ở tab Nhân sự (employee.projects). v13.96: nằm trong khung chi tiết. */
   const inProj = (e, pid) => empHasProj(e, pid);   // v8.8: người có quyền "Tất cả dự án" có mặt ở mọi dự án
   const toggleMember = (eid, pid) => (cfg.employees.find((e) => e.id === eid)?.allProjects
     ? flash("Người này đang có quyền Tất cả dự án — tắt ở tab Nhân sự nếu muốn giao từng dự án.", "err")
     : saveCfg({ ...cfg, employees: cfg.employees.map((e) => (e.id !== eid ? e
     : { ...e, projects: inProj(e, pid) ? e.projects.filter((x) => x !== pid) : [...(Array.isArray(e.projects) ? e.projects : []), pid] })) }));
-  const teamToggle = (pid) => setTeamOpen((s) => { const n = new Set(s); n.has(pid) ? n.delete(pid) : n.add(pid); return n; });
-  const teamBlock = (p) => {
-    const on = teamOpen.has(p.id);
-    const team = cfg.employees.filter((e) => !isResigned(e) && inProj(e, p.id));
-    const today8 = fmt(new Date());
-    const sups = supportList(cfg).filter((x) => x.pid === p.id && x.until >= today8);
-    return (
-      <div>
-        <button onClick={() => teamToggle(p.id)} title="Nhân sự tham gia" aria-label="Nhân sự tham gia"
-          className={`mt-0.5 flex h-6 items-center gap-1 rounded-md px-1.5 hover:bg-slate-700 ${on ? "text-teal-300" : "text-slate-500"}`}>
-          <ChevronDown size={15} className={`transition-transform ${on ? "rotate-180" : ""}`} />
-          <span className="font-mono text-[11px] text-slate-600">{team.length}</span>
-        </button>
-        {on && (
-          <div className="mt-1 text-[12.5px]">
-            {team.map((e) => (
-              <div key={e.id} className="group flex min-h-[28px] items-center gap-1.5">
-                <span className="whitespace-nowrap text-slate-200">{e.name}</span>
-                {roleTitle(e.role) && <span className="whitespace-nowrap text-slate-500">· {roleTitle(e.role)}</span>}
-                {e.allProjects ? <span className="whitespace-nowrap rounded border border-teal-900 px-1 text-[10.5px] text-teal-400" title="Có quyền Tất cả dự án (tab Nhân sự)">tất cả DA</span> : (
-                <button onClick={() => toggleMember(e.id, p.id)} title="Gỡ khỏi dự án" aria-label={`Gỡ ${e.name}`}
-                  className="flex h-6 w-6 items-center justify-center rounded text-slate-500 opacity-0 hover:bg-rose-950 hover:text-rose-300 group-hover:opacity-100 max-md:opacity-100"><X size={12} /></button>)}
-              </div>
-            ))}
-            {/* v8.7 — nhân sự đang hỗ trợ dự án này (có thời hạn) */}
-            {sups.length > 0 && <div className="mb-0.5 mt-1.5 text-[10.5px] uppercase tracking-wider text-violet-400">Hỗ trợ</div>}
-            {sups.map((x) => { const e = cfg.employees.find((y) => y.id === x.empId); return (
-              <div key={x.id} className="flex min-h-[26px] items-center gap-1.5">
-                <span className="whitespace-nowrap text-slate-200">{e?.name || "?"}</span>
-                <span className="sup-tag whitespace-nowrap rounded border border-violet-800 bg-violet-950 px-1 text-[10.5px] text-violet-300">{x.from > today8 ? `từ ${dLabel(x.from)}` : `tới ${dLabel(x.until)}`}{x.phase ? ` · ${x.phase}` : ""}</span>
-                <span className="text-slate-500">{fmtH(supHours(x))} h</span>
-              </div>
-            ); })}
-            <button onClick={(ev) => { ev.stopPropagation(); const r = ev.currentTarget.getBoundingClientRect(); setTp({ pid: p.id, q: "", x: Math.max(8, Math.min(window.innerWidth - 328, r.left)), y: r.bottom + 6, top: r.top }); }}
-              className="mt-1 h-8 rounded-md border border-dashed border-slate-700 px-2.5 text-xs text-slate-400 hover:border-teal-600 hover:text-teal-300">+ Nhân sự</button>
-            {onSupport && (
-              <button onClick={() => setSupFor(p.id)} className={`${supportRo ? "ro-hide" : ""} ml-1.5 mt-1 h-8 rounded-md border border-dashed border-violet-800 px-2.5 text-xs text-violet-300 hover:border-violet-600`}>+ Hỗ trợ</button>
-            )}
-          </div>
-        )}
-      </div>
-    );
-  };
-  const teamPop = tp && (() => {
-    const kw = norm(tp.q.trim());
-    const list = cfg.employees.filter((e) => !isResigned(e) && (!kw || norm(`${e.name} ${e.code || ""} ${roleTitle(e.role)}`).includes(kw)));
-    const depts = [...new Set(list.map((e) => e.dept || "Khác"))];
-    const below = tp.y + 400 < window.innerHeight;
-    return (
-      <div onClick={(ev) => ev.stopPropagation()} className="fixed z-50 w-[320px] rounded-xl border border-slate-700 bg-slate-950 p-1.5 shadow-2xl"
-        style={below ? { left: tp.x, top: tp.y } : { left: tp.x, bottom: window.innerHeight - tp.top + 6 }}>
-        <div className="p-1"><input autoFocus={isWide} value={tp.q} onChange={(ev) => setTp({ ...tp, q: ev.target.value })} placeholder="Tìm nhân sự (gõ không dấu được)" className={inputCls} /></div>
-        <div className="max-h-72 overflow-y-auto">
-          {list.length === 0 && <div className="px-3 py-3 text-sm text-slate-500">Không có nhân sự khớp.</div>}
-          {depts.map((d) => (
-            <div key={d}>
-              <div className="px-2.5 pb-0.5 pt-2 text-[10.5px] uppercase tracking-wider text-slate-500">{d}</div>
-              {list.filter((e) => (e.dept || "Khác") === d).map((e) => { const on = inProj(e, tp.pid);
-                return (
-                  <button key={e.id} onClick={() => toggleMember(e.id, tp.pid)} className="flex min-h-[42px] w-full items-center gap-2.5 rounded-md px-2.5 text-left hover:bg-slate-800">
-                    <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border ${on ? "border-teal-600 bg-teal-600 text-white" : "border-slate-600"}`}>{on && <Check size={12} />}</span>
-                    <span className="min-w-0"><span className="block text-sm text-slate-200">{e.name}</span>{roleTitle(e.role) && <span className="block text-[11px] text-slate-500">{roleTitle(e.role)}</span>}</span>
-                  </button>
-                ); })}
-            </div>
-          ))}
-        </div>
-        <div className="flex justify-end p-1"><button onClick={() => setTp(null)} className={`${btnPrimary} h-9`}>Xong</button></div>
-      </div>
-    );
-  })();
-
   /* Giờ đã dùng của từng dự án theo phase: tính trên TOÀN BỘ thời gian, chỉ giờ của ngày đã gửi, không tính vắng mặt.
      v2.1: lấy từ database (useUsage); chỉ khi chưa hỏi được mới tạm cộng từ phần đang có trong bộ nhớ. */
   const usage = useUsage();
@@ -145,44 +64,24 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
   }, [dataTick, usage]);
   const usedOf = (p, ph) => used.get(p.id)?.[ph] || 0;
   const usedTotal = (p) => PHASES.reduce((a, ph) => a + usedOf(p, ph.id), 0);
-  /* v13.84 — dòng nhỏ dưới tên dự án: quản lý dự án + hạn của các giai đoạn đang mở (hoặc hạn gần nhất) */
-  const schedLine = (p) => {
-    if (!hasSchedule(p)) return null;
-    const pmE = pmOf(cfg, p);
-    const open = PHASES.filter((ph) => projPhaseIsOpen(p, ph.id) && deadlineOf(p, ph.id));
-    const shown = (open.length ? open : PHASES.filter((ph) => deadlineOf(p, ph.id)).slice(-1)).map((ph) => {
-      const d = deadlineOf(p, ph.id), left = daysTo(d), isOpen = projPhaseIsOpen(p, ph.id);
-      const cls = left < 0 && isOpen ? "text-rose-400" : left <= 7 && left >= 0 && isOpen ? "text-amber-300" : "text-slate-400";
-      return <span key={ph.id} className={cls}>Hạn {ph.id} {ddmm(d)}{isOpen ? ` (${left < 0 ? `quá ${-left} ngày` : `còn ${left} ngày`})` : ""}</span>;
-    });
-    return (
-      <button onClick={() => setSchedFor(p.id)} className="mt-0.5 flex flex-wrap gap-x-2 text-left text-[11.5px] text-slate-500 hover:text-slate-300">
-        {pmE && <span>QL: <span className="text-slate-300">{pmE.name}</span></span>}{shown}
-      </button>
-    );
+  /* v13.96 — thêm và sửa dùng chung một hộp */
+  const openForm = (p) => setForm(p
+    ? { id: p.id, code: p.code || "", name: p.name, client: p.client || "", budgets: Object.fromEntries(PHASES.map((ph) => [ph.id, projBudgets(p)[ph.id] || ""])) }
+    : { id: null, code: "", name: "", client: "", budgets: {} });
+  const saveForm = async () => {
+    if (!form || saving) return;
+    const name = form.name.trim(), code = form.code.trim(), client = form.client.trim(), bg = cleanBudgets(form.budgets);
+    if (!name) return flash("Nhập tên dự án.", "err");
+    setSaving(true);
+    const id = form.id || uid("p");
+    const ok = await saveCfg({ ...cfg, projects: form.id
+      ? cfg.projects.map((p) => (p.id === id ? { ...p, code, name, client, budgets: bg } : p))   // v13.76 (R8): không ghi số tổng project.budget (tính từ budgets)
+      : [...cfg.projects, { id, name, code, client, budgets: bg, phaseOpen: Object.fromEntries(PHASES.map((x) => [x.id, (bg[x.id] || 0) > 0])), active: true }] });
+    setSaving(false);
+    if (ok === false) return;
+    if (!form.id) { setSelId(id); setAdding(false); }
+    setForm(null); flash(form.id ? "Đã cập nhật dự án." : "Đã thêm dự án.");
   };
-  const schedBtn = (p) => (
-    <button onClick={() => setSchedFor(p.id)} className={`${iconBtn} ${hasSchedule(p) ? "border-sky-900 text-sky-300" : ""}`}
-      title={hasSchedule(p) ? "Quản lý dự án & hạn giai đoạn" : "Gán quản lý dự án, đặt hạn từng giai đoạn"}><CalendarClock size={14} /></button>
-  );
-
-  const add = async () => {
-    if (!name.trim()) return flash("Nhập tên dự án.", "err");
-    const bg = cleanBudgets(budgets);
-    await saveCfg({ ...cfg, projects: [...cfg.projects, { id: uid("p"), name: name.trim(), code: code.trim(), client: client.trim(), budgets: bg, phaseOpen: Object.fromEntries(PHASES.map((x) => [x.id, (bg[x.id] || 0) > 0])), active: true }] });
-    setName(""); setCode(""); setClient(""); setBudgets({}); flash("Đã thêm dự án.");
-  };
-  const startEdit = (p) => { setEditId(p.id); setDraft({ code: p.code || "", name: p.name, client: p.client || "", budgets: Object.fromEntries(PHASES.map((ph) => [ph.id, projBudgets(p)[ph.id] || ""])) }); };
-  const commit = async () => {
-    if (!draft.name.trim()) return flash("Tên dự án không được để trống.", "err");
-    const bg = cleanBudgets(draft.budgets);
-    await saveCfg({ ...cfg, projects: cfg.projects.map((p) => (p.id === editId ? { ...p, code: draft.code.trim(), name: draft.name.trim(), client: draft.client.trim(), budgets: bg } : p)) });   // v13.76 (R8): không ghi số tổng project.budget (tính từ budgets)
-    setEditId(null); flash("Đã cập nhật dự án.");
-  };
-  const phInput = (val, onChange, ph, withPlaceholder) => (
-    <input type="number" min="0" step="8" value={val ?? ""} onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => e.key === "Enter" && editId && commit()}
-      aria-label={`Giờ dự kiến ${ph.id}`} placeholder={withPlaceholder ? ph.id : "0"} className={`px-2 text-right font-mono ${inputCls}`} />
-  );
   // v3.1: bật / tắt cho nhân sự chấm vào giai đoạn này của dự án
   const togglePhase = async (p, phId) => {
     const map = Object.fromEntries(PHASES.map((x) => [x.id, projPhaseIsOpen(p, x.id)]));
@@ -190,27 +89,6 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
     const ok = await saveCfg({ ...cfg, projects: cfg.projects.map((x) => (x.id === p.id ? { ...x, phaseOpen: map } : x)) });
     if (ok) flash(`${p.code ? `[${p.code}] ` : ""}${p.name} · ${phId}: ${map[phId] ? "đã mở chấm công" : "đã đóng chấm công"}.`);
   };
-  const PhaseToggle = ({ p, ph }) => {
-    const on = projPhaseIsOpen(p, ph.id);
-    return (
-      <button onClick={() => togglePhase(p, ph.id)} title={on ? "Đang mở — nhân sự chấm được giai đoạn này. Bấm để đóng." : "Đang đóng — nhân sự không chấm được. Bấm để mở."}
-        className={`mt-1.5 inline-flex h-6 items-center gap-1 rounded border px-2 text-[11px] ${on ? "border-teal-700 bg-teal-950 text-teal-300" : "border-slate-700 text-slate-500 hover:border-slate-500 hover:text-slate-300"}`}>
-        {on ? <Unlock size={10} /> : <Lock size={10} />}{on ? "Đang mở" : "Đóng"}
-      </button>
-    );
-  };
-  const PhaseCell = ({ p, ph }) => {
-    const b = projBudgets(p)[ph.id], u = usedOf(p, ph.id), over = b > 0 && u > b;
-    if (!b && !u) return <div><span className="font-mono text-slate-600">—</span><div><PhaseToggle p={p} ph={ph} /></div></div>;
-    return (
-      <div>
-        <div className={`whitespace-nowrap font-mono text-[13px] ${over ? "text-rose-400" : "text-slate-300"}`}>{fmtH(u)}<span className={over ? "" : "text-slate-500"}> / {b > 0 ? `${fmtH(b)} h` : "—"}</span></div>
-        {b > 0 && <div className="mt-1 h-1 overflow-hidden rounded bg-slate-800"><div className="h-full rounded" style={{ width: `${Math.min(100, (u / b) * 100)}%`, background: tone(over ? "#fb7185" : ph.color) }} /></div>}
-        <PhaseToggle p={p} ph={ph} />
-      </div>
-    );
-  };
-  const phHead = (ph) => <span className="flex items-center gap-1.5 whitespace-nowrap"><span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: tone(ph.color) }} />{ph.id} · {ph.name}</span>;
   const toggle = (id) => saveCfg({ ...cfg, projects: cfg.projects.map((p) => (p.id === id ? { ...p, active: !p.active } : p)) });
   const [projOrder, setProjOrder] = useProjOrder();
   const projList = sortByProjOrder(cfg.projects, projOrder, (x) => x.id);   // v7.7: thứ tự kéo thả (riêng từng máy)
@@ -266,16 +144,245 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
     if (ok !== false) flash("Đã xoá dự án.");
   };
 
-  const StatusBtn = ({ p, full }) => (
-    <button onClick={() => toggle(p.id)}
-      className={`ro-static h-9 rounded-md border px-3 text-xs font-medium ${full ? "w-full" : ""} ${p.active ? "border-teal-900 bg-teal-950 text-teal-300" : "border-slate-700 bg-slate-950 text-slate-500"}`}>
-      {p.active ? "Đang chấm công" : "Đã đóng"}
+  /* ---------- v13.96: danh sách một dòng mỗi dự án + khung chi tiết ---------- */
+  const openPh = (p) => PHASES.filter((ph) => projPhaseIsOpen(p, ph.id));
+  const isOver = (p, ph) => projBudgets(p)[ph.id] > 0 && usedOf(p, ph.id) > projBudgets(p)[ph.id];
+  const leftOf = (p, ph) => { const d = deadlineOf(p, ph.id); return d ? daysTo(d) : null; };
+  const FILTERS = {
+    over: ["Vượt giờ dự kiến", (p) => openPh(p).some((ph) => isOver(p, ph))],
+    late: ["Sắp hoặc quá hạn", (p) => openPh(p).some((ph) => { const l = leftOf(p, ph); return l !== null && l <= 7; })],
+    nopm: ["Chưa có quản lý", (p) => !p.pm],
+  };
+  const pmName = (p) => (p.pm ? pmOf(cfg, p)?.name || "(không có trong danh sách)" : "");
+  const kw = norm(q.trim());
+  const shown = projList.filter((p) => (!flt || FILTERS[flt][1](p)) && (!kw || norm(`${p.code || ""} ${p.name} ${p.client || ""} ${pmName(p)}`).includes(kw)));
+  const live = shown.filter((p) => p.active), closed = shown.filter((p) => !p.active);
+  const closedOn = showClosed || !!kw;
+  const canDrag = !kw && !flt && projList.length > 1;   // đang tìm / lọc thì không kéo thả
+  // giờ: vàng từ 80%, đỏ khi vượt (cùng quy tắc với Tiến độ dự án ở Dashboard)
+  const lvl = (u, b) => (!(b > 0) ? "" : u > b ? "over" : u >= b * 0.8 ? "near" : "");
+  const Hours = ({ p, ph }) => {
+    const b = projBudgets(p)[ph.id] || 0, u = usedOf(p, ph.id), k = lvl(u, b);
+    if (!b && !u) return <span className="text-slate-600">—</span>;
+    return <span className={`whitespace-nowrap tabular-nums ${k === "over" ? "text-rose-400" : k === "near" ? "text-amber-300" : "text-slate-200"}`}>{fmtH(u)}<span className="text-slate-500"> / {b > 0 ? `${fmtH(b)} h` : "—"}</span></span>;
+  };
+  const Bar = ({ p, ph }) => {
+    const b = projBudgets(p)[ph.id] || 0, u = usedOf(p, ph.id), k = lvl(u, b);
+    return <span className="block h-1 overflow-hidden rounded bg-slate-800"><span className="block h-full rounded" style={{ width: `${b > 0 ? Math.min(100, (u / b) * 100) : 0}%`, background: tone(k === "over" ? "#fb7185" : k === "near" ? "#fbbf24" : ph.color) }} /></span>;
+  };
+  const Due = ({ p, ph }) => {
+    const d = deadlineOf(p, ph.id), l = leftOf(p, ph), on = projPhaseIsOpen(p, ph.id);
+    if (!d) return null;
+    return <span className={`whitespace-nowrap ${!on ? "text-slate-400" : l < 0 ? "text-rose-400" : l <= 7 ? "text-amber-300" : "text-slate-300"}`}>{ddmm(d)}{on && <span className="text-xs"> {l < 0 ? `quá ${-l} ngày` : `còn ${l} ngày`}</span>}</span>;
+  };
+  const COLS = "lg:grid lg:grid-cols-[minmax(0,1.5fr)_minmax(230px,1fr)_minmax(110px,150px)_150px_16px] lg:items-center lg:gap-5";
+  const openSide = (id) => { setSelId((c) => (c === id ? null : id)); setAdding(false); setMq(""); };
+  const row = (p) => {
+    const ops = openPh(p), dues = ops.filter((ph) => deadlineOf(p, ph.id)), on = selId === p.id;
+    return (
+      <div key={p.id} data-drag-row="" {...projDrag.rowProps(p.id)} className={`flex items-stretch border-t border-slate-800 ${on ? "bg-slate-800" : "hover:bg-slate-800/40"} ${projDrag.mark(p.id, "div")}`}>
+        <span className="hidden w-7 shrink-0 items-center justify-end lg:flex">{projDrag.grip(p.id, !canDrag)}</span>
+        <button type="button" onClick={() => openSide(p.id)} aria-expanded={on} className={`block min-w-0 flex-1 px-3.5 py-2.5 text-left text-sm lg:pl-1.5 ${COLS}`}>
+          <span className="block min-w-0">
+            <span className={`block break-words ${p.active ? "text-slate-100" : "text-slate-400"}`}>{p.name}</span>
+            <span className="block text-xs text-slate-500">{[p.code, p.client].filter(Boolean).join(" · ") || "—"}</span>
+          </span>
+          <span className="mt-2 block space-y-2 lg:mt-0">
+            {ops.map((ph) => (
+              <span key={ph.id} className="block">
+                <span className="mb-1 flex items-baseline justify-between gap-3 text-[13px]"><span className="text-slate-400">{ph.id} {ph.name}</span><Hours p={p} ph={ph} /></span>
+                <Bar p={p} ph={ph} />
+              </span>
+            ))}
+            {!ops.length && <span className={`text-[13px] ${p.active ? "text-amber-400" : "text-slate-500"}`}>Chưa mở giai đoạn nào</span>}
+          </span>
+          <span className={`mt-1.5 text-[13px] lg:mt-0 lg:block ${p.pm ? "block text-slate-300" : "hidden text-slate-600"}`}>{p.pm ? <><span className="text-slate-500 lg:hidden">Quản lý: </span>{pmName(p)}</> : "—"}</span>
+          <span className={`space-y-1 text-[13px] lg:block ${dues.length ? "block" : "hidden"}`}>
+            {dues.map((ph) => <span key={ph.id} className="block"><span className={`text-slate-500 ${ops.length > 1 ? "" : "lg:hidden"}`}><span className="lg:hidden">Hạn </span>{ph.id}: </span><Due p={p} ph={ph} /></span>)}
+            {!dues.length && <span className="text-slate-600">—</span>}
+          </span>
+          <span className="hidden text-slate-600 lg:block"><ChevronRight size={16} /></span>
+        </button>
+      </div>
+    );
+  };
+
+  /* công tắc: chế độ chỉ xem (BOD, trưởng phòng) chỉ hiển thị, không bấm được */
+  const sw = (on, onClick, label) => (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} title={label} onClick={onClick} className="ro-static flex h-9 w-12 shrink-0 items-center justify-center">
+      <span className={`flex h-[22px] w-10 items-center rounded-full p-0.5 ${on ? "justify-end bg-teal-600" : "justify-start bg-slate-700"}`}><span className="h-[18px] w-[18px] rounded-full bg-white" /></span>
     </button>
   );
+  const sideBtn = "flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-slate-800 hover:text-slate-100";
+  const wideBtn = "flex min-h-[44px] w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-slate-300 hover:bg-slate-800";
+  const linkBtn = "inline-flex h-9 items-center gap-1 rounded-md px-2 text-[13px] hover:bg-slate-800";
+  const sel = cfg.projects.find((p) => p.id === selId) || null;
+  const sidePanel = sel && (() => {
+    const p = sel, today8 = fmt(new Date());
+    const team = cfg.employees.filter((e) => !isResigned(e) && inProj(e, p.id));
+    const sups = supportList(cfg).filter((x) => x.pid === p.id && x.until >= today8);
+    const mk = norm(mq.trim());
+    const cand = adding ? cfg.employees.filter((e) => !isResigned(e) && (!mk || norm(`${e.name} ${e.code || ""} ${roleTitle(e.role)}`).includes(mk))) : [];
+    const dueRows = PHASES.filter((ph) => projPhaseIsOpen(p, ph.id) || deadlineOf(p, ph.id));
+    return (
+      <aside aria-label="Chi tiết dự án" className="fixed inset-0 z-50 overflow-y-auto border-slate-800 bg-slate-900 lg:sticky lg:inset-auto lg:top-5 lg:z-10 lg:max-h-[calc(100vh-40px)] lg:w-[380px] lg:shrink-0 lg:rounded-xl lg:border">
+        <div className="flex items-start justify-between gap-2 border-b border-slate-800 px-4 py-3">
+          <div className="min-w-0">
+            <h4 className="break-words text-base font-semibold text-slate-50">{p.name}</h4>
+            <div className="text-xs text-slate-400">{[p.code, p.client].filter(Boolean).join(" · ") || "—"}</div>
+          </div>
+          <div className="flex shrink-0">
+            <button type="button" onClick={() => openForm(p)} title="Sửa thông tin và giờ dự kiến" aria-label="Sửa thông tin và giờ dự kiến" className={sideBtn}><Pencil size={15} /></button>
+            {/* X bọc trong span: chế độ chỉ xem ẩn mọi nút có icon X nằm trực tiếp */}
+            <button type="button" onClick={() => setSelId(null)} title="Đóng khung" aria-label="Đóng khung" className={sideBtn}><span><X size={17} /></span></button>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-3 border-b border-slate-800 px-4 py-2 text-[13px]">
+          <span className={p.active ? "text-slate-200" : "text-slate-400"}>{p.active ? "Đang chấm công" : "Đã đóng, nhân sự không chấm được"}</span>
+          {sw(!!p.active, () => toggle(p.id), p.active ? "Đóng dự án" : "Mở lại dự án")}
+        </div>
+        <div className="border-b border-slate-800 px-4 py-3">
+          <div className="mb-1 flex justify-between text-xs text-slate-500"><span>Giai đoạn</span><span>Cho chấm</span></div>
+          {PHASES.map((ph) => { const on = projPhaseIsOpen(p, ph.id);
+            return (
+              <div key={ph.id} className="flex items-center gap-3 py-1.5" data-phase={ph.id}>
+                <div className="min-w-0 flex-1">
+                  <div className="mb-1 flex items-baseline justify-between gap-2 text-[13px]"><span className={on ? "text-slate-200" : "text-slate-500"}>{ph.id} {ph.name}</span><Hours p={p} ph={ph} /></div>
+                  {projBudgets(p)[ph.id] > 0 && <Bar p={p} ph={ph} />}
+                </div>
+                {sw(on, () => togglePhase(p, ph.id), `${on ? "Đóng" : "Mở"} chấm công ${ph.id} ${ph.name}`)}
+              </div>
+            ); })}
+          <div className="mt-1 flex justify-between border-t border-slate-800 pt-2 text-[13px] text-slate-400"><span>Tổng</span><span className="tabular-nums" data-total="">{fmtH(usedTotal(p))} / {budgetTotal(p) > 0 ? `${fmtH(budgetTotal(p))} h` : "—"}</span></div>
+        </div>
+        <div className="border-b border-slate-800 px-4 py-3">
+          <div className="flex min-h-[36px] items-center justify-between gap-2">
+            <span className="text-[13px] font-medium text-slate-200">Quản lý và hạn</span>
+            <button type="button" onClick={() => setSchedFor(p.id)} className={`${linkBtn} text-teal-300`}>{readOnly ? "Xem" : hasSchedule(p) ? "Sửa" : "Đặt"}</button>
+          </div>
+          <div className="space-y-1.5 text-[13px]">
+            <div className="flex"><span className="w-[110px] shrink-0 text-slate-500">Quản lý</span><span className={p.pm ? "text-slate-200" : "text-slate-500"}>{pmName(p) || "Chưa có"}</span></div>
+            {dueRows.map((ph) => <div key={ph.id} className="flex"><span className="w-[110px] shrink-0 text-slate-500">Hạn {ph.id}</span>{deadlineOf(p, ph.id) ? <Due p={p} ph={ph} /> : <span className="text-slate-500">Chưa đặt</span>}</div>)}
+          </div>
+        </div>
+        <div className="border-b border-slate-800 px-4 py-3">
+          <div className="flex min-h-[36px] items-center justify-between gap-2">
+            <span className="text-[13px] font-medium text-slate-200">Nhân sự <span className="font-normal text-slate-500">{team.length}</span></span>
+            {!readOnly && (
+              <span className="flex">
+                {onSupport && !supportRo && <button type="button" onClick={() => setSupFor(p.id)} className={`${linkBtn} text-violet-300`}>Mở hỗ trợ</button>}
+                <button type="button" onClick={() => { setAdding(!adding); setMq(""); }} className={`${linkBtn} text-teal-300`}>{adding ? "Xong" : <span className="inline-flex items-center gap-1"><Plus size={14} /> Thêm</span>}</button>
+              </span>
+            )}
+          </div>
+          {adding && !readOnly ? (
+            <>
+              <input autoFocus={isWide} value={mq} onChange={(ev) => setMq(ev.target.value)} placeholder="Tìm nhân sự" className={`ro-ok mb-1 ${inputCls}`} />
+              {cand.map((e) => { const on = inProj(e, p.id);
+                return (
+                  <button key={e.id} type="button" role="checkbox" aria-checked={on} onClick={() => toggleMember(e.id, p.id)} className="flex min-h-[42px] w-full items-center gap-2.5 rounded-md px-1 text-left hover:bg-slate-800">
+                    <span className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded border ${on ? "border-teal-600 bg-teal-600 text-white" : "border-slate-600"}`}>{on && <Check size={12} />}</span>
+                    <span className="min-w-0 flex-1 text-[13px] text-slate-200">{e.name}{roleTitle(e.role) && <span className="text-slate-500"> · {roleTitle(e.role)}</span>}</span>
+                    {e.allProjects && <span className="shrink-0 text-xs text-slate-500">Tất cả dự án</span>}
+                  </button>
+                ); })}
+              {!cand.length && <div className="py-3 text-[13px] text-slate-500">Không có nhân sự khớp.</div>}
+            </>
+          ) : (
+            <>
+              {team.map((e) => (
+                <div key={e.id} className="flex min-h-[38px] items-center justify-between gap-2 text-[13px]">
+                  <span className="min-w-0 text-slate-200">{e.name}{roleTitle(e.role) && <span className="text-slate-500"> · {roleTitle(e.role)}</span>}</span>
+                  {e.allProjects ? <span className="shrink-0 text-xs text-slate-500" title="Có quyền Tất cả dự án (tab Nhân sự)">Tất cả dự án</span>
+                    : <button type="button" onClick={() => toggleMember(e.id, p.id)} title="Gỡ khỏi dự án" aria-label={`Gỡ ${e.name}`} className={`${sideBtn} hover:text-rose-300`}><X size={14} /></button>}
+                </div>
+              ))}
+              {!team.length && <div className="py-2 text-[13px] text-amber-400">Chưa giao nhân sự.</div>}
+              {/* v8.7 — nhân sự đang hỗ trợ dự án này (có thời hạn) */}
+              {sups.length > 0 && <div className="mt-2 border-t border-slate-800 pt-2 text-xs text-violet-300">Đang hỗ trợ</div>}
+              {sups.map((x) => (
+                <div key={x.id} className="flex min-h-[34px] items-center justify-between gap-2 text-[13px]">
+                  <span className="min-w-0 text-slate-200">{cfg.employees.find((y) => y.id === x.empId)?.name || "?"}<span className="text-slate-500"> · {x.from > today8 ? `từ ${dLabel(x.from)}` : `tới ${dLabel(x.until)}`}{x.phase ? ` · ${x.phase}` : ""}</span></span>
+                  <span className="shrink-0 tabular-nums text-slate-400">{fmtH(supHours(x))} h</span>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+        <div className="p-2">
+          <button type="button" onClick={() => setQuotaFor(p.id)} className={wideBtn}><Percent size={15} className="shrink-0" /><span>Định mức % theo vai trò{hasQuota(p) && <span className="block text-xs text-slate-500">{quotaText(p)}</span>}</span></button>
+          <button type="button" onClick={() => del(p.id)} disabled={checking === p.id} className={`${wideBtn} hover:text-rose-300 disabled:opacity-50`}><Trash2 size={15} /> {checking === p.id ? "Đang kiểm tra…" : "Xoá dự án"}</button>
+        </div>
+      </aside>
+    );
+  })();
 
+  // Esc: đóng hộp thêm / sửa trước, rồi tới khung chi tiết; hộp khác đang mở thì để hộp đó tự xử lý
+  const otherBox = !!(quotaFor || schedFor || supFor || pendingDel);
+  useEffect(() => {
+    if ((!form && !selId) || otherBox) return;
+    const h = (e) => { if (e.key !== "Escape") return; if (form) { if (!saving) setForm(null); } else setSelId(null); };
+    document.addEventListener("keydown", h);
+    return () => document.removeEventListener("keydown", h);
+  }, [!!form, selId, otherBox, saving]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const formDlg = form && (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4 pt-[10vh]" onMouseDown={(e) => { if (e.target === e.currentTarget && !saving) setForm(null); }}>
+      <div role="dialog" aria-modal="true" aria-label={form.id ? "Sửa dự án" : "Thêm dự án"} className="w-full max-w-lg rounded-xl border border-slate-700 bg-slate-900 shadow-2xl" onKeyDown={(e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") saveForm(); }}>
+        <div className="border-b border-slate-800 px-4 py-3 text-sm font-semibold text-slate-50">{form.id ? "Sửa dự án" : "Thêm dự án"}</div>
+        <div className="space-y-2.5 p-4">
+          <div className="grid gap-2.5 sm:grid-cols-[130px_minmax(0,1fr)]">
+            <input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} aria-label="Mã DA" placeholder="Mã DA" className={inputCls} />
+            <input autoFocus={isWide} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Tên dự án" placeholder="Tên dự án" className={inputCls} />
+          </div>
+          <input value={form.client} onChange={(e) => setForm({ ...form, client: e.target.value })} aria-label="Khách hàng" placeholder="Khách hàng" className={inputCls} />
+          <div className="pt-1 text-xs text-slate-500">Giờ dự kiến · tổng {fmtH(budgetTotal({ budgets: cleanBudgets(form.budgets) }))} h</div>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {PHASES.map((ph) => (
+              <label key={ph.id} className="min-w-0 text-xs text-slate-400"><span className="mb-1 block truncate">{ph.id} {ph.name}</span>
+                <input type="number" min="0" step="8" inputMode="decimal" value={form.budgets[ph.id] ?? ""} onChange={(e) => setForm({ ...form, budgets: { ...form.budgets, [ph.id]: e.target.value } })} placeholder="0"
+                  className={`text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none ${inputCls}`} />
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="flex justify-end gap-2 border-t border-slate-800 px-4 py-3">
+          <button type="button" onClick={() => setForm(null)} disabled={saving} className={btnGhost}>Huỷ</button>
+          <button type="button" onClick={saveForm} disabled={saving} className={`${btnPrimary} disabled:opacity-50`}>{saving && <Loader2 size={14} className="animate-spin" />} {form.id ? "Lưu" : "Thêm dự án"}</button>
+        </div>
+      </div>
+    </div>
+  );
+
+  const nLive = (k) => cfg.projects.filter((p) => p.active && FILTERS[k][1](p)).length;
   return (
-    <Panel title="Dự án — sửa thông tin & bật/tắt chấm công">
-      {teamPop}
+    <div className="flex items-start gap-3 md:gap-4">
+      <div className="min-w-0 flex-1 overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+        <div className="flex flex-wrap gap-2 p-3">
+          <div className="min-w-[190px] flex-1"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên, mã, khách hàng, quản lý" className={`ro-ok ${inputCls}`} /></div>
+          <div className="min-w-[140px] flex-1 md:w-[210px] md:flex-none"><select value={flt} onChange={(e) => setFlt(e.target.value)} aria-label="Lọc dự án" className={`ro-ok ${selectCls}`}>
+            <option value="">Mọi dự án</option>
+            {Object.entries(FILTERS).map(([k, [l]]) => <option key={k} value={k}>{l} ({nLive(k)})</option>)}
+          </select></div>
+          <button type="button" onClick={() => openForm(null)} className={`whitespace-nowrap ${btnPrimary}`}><Plus size={14} /> Thêm dự án</button>
+        </div>
+        <div className="flex">
+          <span className="hidden w-7 shrink-0 lg:block" />
+          <div className={`hidden min-w-0 flex-1 px-3.5 pb-2 text-xs text-slate-500 lg:pl-1.5 ${COLS}`}><span>Dự án</span><span>Giai đoạn đang mở · đã dùng / dự kiến</span><span>Quản lý</span><span>Hạn</span></div>
+        </div>
+        {!cfg.projects.length ? <div className="border-t border-slate-800 px-4 py-7 text-center text-sm text-slate-500">Chưa có dự án. Thêm dự án để nhân sự bắt đầu chấm công.</div>
+          : !shown.length && <div className="border-t border-slate-800 px-4 py-7 text-center text-sm text-slate-500">Không có dự án khớp.</div>}
+        {live.length > 0 && <div className="flex items-baseline gap-2 border-t border-slate-800 bg-slate-950 px-3.5 py-2 text-[13px] font-medium text-slate-300">Đang chấm công<span className="font-normal text-slate-500">{live.length}</span></div>}
+        {live.map(row)}
+        {closed.length > 0 && (
+          <button type="button" onClick={() => setShowClosed(!showClosed)} aria-expanded={closedOn} className={`flex min-h-[44px] w-full items-center gap-2 border-t border-slate-800 bg-slate-950 px-3.5 text-[13px] font-medium text-slate-300 ${closedOn ? "" : "rounded-b-xl"}`}>
+            Đã đóng<span className="font-normal text-slate-500">{closed.length}</span><ChevronDown size={14} className={`text-slate-500 ${closedOn ? "rotate-180" : ""}`} />
+          </button>
+        )}
+        {closedOn && closed.map(row)}
+      </div>
+      {sidePanel}
+      {formDlg}
       {quotaFor && (() => {
         const qp = cfg.projects.find((x) => x.id === quotaFor);
         return qp ? <QuotaDialog cfg={cfg} project={qp} flash={flash} onClose={() => setQuotaFor(null)}
@@ -303,132 +410,6 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
           }} /> : null;
       })()}
       {supFor && onSupport && createPortal(<SupportDialog cfg={cfg} emps={cfg.employees.filter((e) => !isResigned(e) && !e.allProjects).sort((a, b) => a.name.localeCompare(b.name, "vi"))} presetPid={supFor} onSave={onSupport} onClose={() => setSupFor(null)} />, document.body)}
-      {/* bọc trong div để class width không bị w-full của inputCls ghi đè */}
-      <div className="ro-hide mb-5 grid gap-2 md:flex md:flex-wrap md:items-end">
-        <div className="md:w-28">
-          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Mã DA" className={`font-mono ${inputCls}`} />
-        </div>
-        <div className="md:min-w-48 md:flex-1">
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên dự án" className={inputCls} />
-        </div>
-        <div className="md:w-44">
-          <input value={client} onChange={(e) => setClient(e.target.value)} placeholder="Khách hàng" className={inputCls} />
-        </div>
-        <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(PHASES.length, 4)}, minmax(0, 1fr))`, width: isWide ? `${PHASES.length * 5.75}rem` : undefined }}>
-          {PHASES.map((ph) => (
-            <label key={ph.id} className="min-w-0">
-              <span className="mb-1 flex items-center gap-1 truncate text-[11px] text-slate-500"><span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: tone(ph.color) }} />{ph.id}<span className="hidden truncate md:inline"> · {ph.name}</span></span>
-              {phInput(budgets[ph.id], (v) => setBudgets({ ...budgets, [ph.id]: v }), ph, false)}
-            </label>
-          ))}
-        </div>
-        <button onClick={add} className={btnPrimary}><Plus size={14} /> Thêm dự án</button>
-      </div>
-
-      {cfg.projects.length === 0 ? <p className="text-sm text-slate-500">Chưa có dự án. Thêm dự án để nhân sự bắt đầu chấm công.</p> : (
-        <>
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full min-w-[1240px] border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-slate-800 text-left text-xs uppercase tracking-wider text-slate-500">
-                  <th className="w-20 px-3 py-2 font-medium">Mã DA</th>
-                  <th className="px-3 py-2 font-medium">Tên dự án</th>
-                  <th className="w-36 px-3 py-2 font-medium">Khách hàng</th>
-                  {PHASES.map((ph) => <th key={ph.id} className="w-[130px] px-2 py-2 font-medium normal-case tracking-normal">{phHead(ph)}</th>)}
-                  <th className="w-32 px-3 py-2 text-right font-medium">Tổng</th>
-                  <th className="w-40 px-3 py-2 font-medium">Trạng thái</th>
-                  <th className="w-40"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {projList.map((p) => {
-                  const editing = editId === p.id;
-                  return (
-                    <tr key={p.id} {...projDrag.rowProps(p.id)} className={`border-b border-slate-800 align-top hover:bg-slate-800 ${projDrag.mark(p.id, "tr")}`}>
-                      <td className="whitespace-nowrap px-3 py-2">{projDrag.grip(p.id, editing || projList.length < 2)}{editing ? <input value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} className={`font-mono ${inputCls}`} /> : <span className="font-mono text-base font-bold leading-6 text-slate-100">{p.code || "—"}</span>}</td>
-                      <td className="px-3 py-2">{editing ? <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} onKeyDown={(e) => e.key === "Enter" && commit()} className={inputCls} /> : <><div className="text-[15px] leading-6 text-slate-100">{p.name}</div>{schedLine(p)}{teamBlock(p)}</>}</td>
-                      <td className="px-3 py-2">{editing ? <input value={draft.client} onChange={(e) => setDraft({ ...draft, client: e.target.value })} onKeyDown={(e) => e.key === "Enter" && commit()} className={inputCls} /> : <span className="leading-6 text-slate-400">{p.client || "—"}</span>}</td>
-                      {PHASES.map((ph) => (
-                        <td key={ph.id} className="px-2 py-2" data-phase={ph.id}>
-                          {editing ? phInput(draft.budgets?.[ph.id], (v) => setDraft({ ...draft, budgets: { ...draft.budgets, [ph.id]: v } }), ph, false) : <PhaseCell p={p} ph={ph} />}
-                        </td>
-                      ))}
-                      <td className={`whitespace-nowrap px-3 py-2 text-right font-mono text-[13px] ${!editing && budgetTotal(p) > 0 && usedTotal(p) > budgetTotal(p) ? "text-rose-400" : "text-slate-300"}`} data-total>
-                        {editing ? `${fmtH(budgetTotal({ budgets: cleanBudgets(draft.budgets) }))} h` : `${fmtH(usedTotal(p))} / ${budgetTotal(p) > 0 ? `${fmtH(budgetTotal(p))} h` : "—"}`}
-                      </td>
-                      <td className="px-3 py-2"><StatusBtn p={p} /></td>
-                      <td className="px-2 py-2">
-                        <div className="flex justify-end gap-1.5">
-                          {editing ? (
-                            <><button onClick={commit} className={`${iconBtn} border-teal-800 text-teal-400`}><Check size={15} /></button>
-                              <button onClick={() => setEditId(null)} className={iconBtn}><X size={15} /></button></>
-                          ) : (
-                            <>{schedBtn(p)}
-                          <button onClick={() => setQuotaFor(p.id)} className={`${iconBtn} ${hasQuota(p) ? "border-sky-900 text-sky-300" : ""}`}
-                                title={hasQuota(p) ? `Định mức: ${quotaText(p)}` : "Đặt định mức % theo vai trò (từng giai đoạn)"}><Percent size={14} /></button>
-                          <button onClick={() => startEdit(p)} className={iconBtn}><Pencil size={14} /></button>
-                              <button onClick={() => del(p.id)} disabled={checking === p.id} className={`${iconBtn} hover:border-rose-800 hover:text-rose-400 disabled:opacity-50`}>{checking === p.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}</button></>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="space-y-2 md:hidden">
-            {projList.map((p) => {
-              const editing = editId === p.id;
-              return (
-                <div key={p.id} className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-                  {editing ? (
-                    <div className="space-y-2">
-                      <input value={draft.code} onChange={(e) => setDraft({ ...draft, code: e.target.value })} placeholder="Mã DA" className={`font-mono ${inputCls}`} />
-                      <input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Tên dự án" className={inputCls} />
-                      <input value={draft.client} onChange={(e) => setDraft({ ...draft, client: e.target.value })} placeholder="Khách hàng" className={inputCls} />
-                      <div className="grid grid-cols-4 gap-2">
-                        {PHASES.map((ph) => <div key={ph.id}>{phInput(draft.budgets?.[ph.id], (v) => setDraft({ ...draft, budgets: { ...draft.budgets, [ph.id]: v } }), ph, true)}</div>)}
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button onClick={commit} className={btnPrimary}><Check size={15} /> Lưu</button>
-                        <button onClick={() => setEditId(null)} className={btnGhost}><X size={15} /> Huỷ</button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          {p.code && <div className="font-mono text-sm font-bold text-slate-50">{p.code}</div>}
-                          <div className="text-sm font-medium text-slate-100">{p.name}</div>
-                          <div className="text-xs text-slate-500">{p.client || "—"}</div>
-                          {schedLine(p)}
-                          {teamBlock(p)}
-                        </div>
-                        <div className="flex shrink-0 gap-1.5">
-                          {schedBtn(p)}
-                          <button onClick={() => setQuotaFor(p.id)} className={`${iconBtn} ${hasQuota(p) ? "border-sky-900 text-sky-300" : ""}`} title="Định mức % theo vai trò"><Percent size={14} /></button>
-                          <button onClick={() => startEdit(p)} className={iconBtn}><Pencil size={14} /></button>
-                          <button onClick={() => del(p.id)} disabled={checking === p.id} className={`${iconBtn} hover:border-rose-800 hover:text-rose-400 disabled:opacity-50`}>{checking === p.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}</button>
-                        </div>
-                      </div>
-                      <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2">
-                        {PHASES.map((ph) => (
-                          <div key={ph.id} className="min-w-0"><div className="mb-0.5 text-[11px] text-slate-500">{phHead(ph)}</div><PhaseCell p={p} ph={ph} /></div>
-                        ))}
-                      </div>
-                      <div className="mt-2.5"><StatusBtn p={p} full /></div>
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )}
-      <p className="mt-4 text-xs text-slate-500">Mỗi ô phase: giờ đã gửi / giờ dự kiến, nút <b className="text-slate-400">Đang mở / Đóng</b> quyết định nhân sự có chấm được giai đoạn đó không (chỉ mở một giai đoạn thì nhân sự khỏi phải chọn). Phase để trống giờ dự kiến nghĩa là không theo dõi hạn mức. Dự án đã đóng thì nhân sự không chấm công được nữa — giờ công đã ghi vẫn giữ nguyên trong báo cáo.</p>
-
       <ConfirmDialog
         open={!!pendingDel}
         title={pendingDel?.h > 0 ? `Dự án ${pendingDel?.p.name || ""} đã có giờ công` : `Xoá dự án ${pendingDel?.p.name || ""}?`}
@@ -439,7 +420,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
         onConfirm={confirmDel}
         onCancel={() => setPendingDel(null)}
       />
-    </Panel>
+    </div>
   );
 }
 

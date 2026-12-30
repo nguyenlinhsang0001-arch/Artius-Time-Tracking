@@ -35,7 +35,7 @@ export function useRowDrag(onMove) {
     draggable: true,
     onDragStart: (e) => {
       setDragId(id); e.dataTransfer.effectAllowed = "move";
-      try { e.dataTransfer.setData("text/plain", id); const row = e.currentTarget.closest("tbody") || e.currentTarget.closest("tr"); if (row) e.dataTransfer.setDragImage(row, 20, 20); } catch { /* bỏ qua */ }
+      try { e.dataTransfer.setData("text/plain", id); const row = e.currentTarget.closest("tbody") || e.currentTarget.closest("tr") || e.currentTarget.closest("[data-drag-row]"); if (row) e.dataTransfer.setDragImage(row, 20, 20); } catch { /* bỏ qua */ }
     },
     onDragEnd: end,
   });
@@ -49,7 +49,8 @@ export function useRowDrag(onMove) {
   });
   // vạch teal báo vị trí sẽ thả (đặt trên các ô <td> của hàng đầu)
   const mark = (id, kind) => (dragId && dragId !== id && dropAt?.id === id
-    ? (kind === "tbody"
+    ? kind === "div" ? (dropAt.after ? "shadow-[inset_0_-2px_0_#2dd4bf]" : "shadow-[inset_0_2px_0_#2dd4bf]")   // v13.96: hàng là div (tab Dự án)
+    : (kind === "tbody"
       ? (dropAt.after ? "[&>tr:first-child>td]:shadow-[inset_0_-2px_0_#2dd4bf]" : "[&>tr:first-child>td]:shadow-[inset_0_2px_0_#2dd4bf]")
       : (dropAt.after ? "[&>td]:shadow-[inset_0_-2px_0_#2dd4bf]" : "[&>td]:shadow-[inset_0_2px_0_#2dd4bf]"))
     : "") + (dragId === id ? " opacity-40" : "");

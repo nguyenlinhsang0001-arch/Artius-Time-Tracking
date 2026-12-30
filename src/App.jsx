@@ -1,6 +1,11 @@
 
 /* ============================================================
-   ARTIUS — Quản lý giờ công theo dự án · v13.95
+   ARTIUS — Quản lý giờ công theo dự án · v13.96
+   Mới ở v13.96 — MỤC DỰ ÁN GỌN LẠI .
+     · Mỗi dự án một dòng: giai đoạn đang mở kèm thanh giờ (vàng từ 80%, đỏ khi vượt), quản lý, hạn. Dự án đã đóng gom xuống cuối, thu gọn.
+     · Bấm dòng mở khung chi tiết: công tắc chấm công của dự án và từng giai đoạn, quản lý & hạn, nhân sự, hỗ trợ, định mức, sửa, xoá.
+     · Tìm và lọc (vượt giờ, sắp / quá hạn, chưa có quản lý). Thêm và sửa dự án dùng chung một hộp. Kéo thả giữ nguyên, tắt khi đang tìm / lọc.
+     · Nhân sự: ẩn thanh cuộn dưới hàng tab khi cửa sổ hẹp. Không đổi database.
    Mới ở v13.95 — MỤC NHÂN SỰ GỌN LẠI, XOÁ ĐƯỢC ĐỢT HỖ TRỢ ĐÃ XONG .
      · Nhân sự: mỗi người một dòng (tên, vai trò · cấp, dự án đang mở); bấm dòng mở khung chi tiết để giao / gỡ dự án, tài khoản, nghỉ việc, xoá.
        Hai hàng tab gộp thành một (bỏ EmpArea, tab Tác vụ truyền vào Employees qua prop task); ba nút Excel gom vào một menu.
@@ -1596,6 +1601,7 @@ export function AppMain() {
         .artius-ro div:has(> label > input[type="checkbox"]) { display: none !important; }
         .artius-ro button:has(> svg.lucide-lock), .artius-ro button:has(> svg.lucide-lock-open), .artius-ro button.appearance-none.rounded-full,
         .artius-ro .ro-static { pointer-events: none; }
+        .artius-ro .ro-ok { pointer-events: auto; }   /* v13.96 — ô tìm / lọc: chỉ xem vẫn dùng được */
         html[data-theme="light"] ::selection { background: #99f6e4; color: #0f172a; }
       `}{LIGHT_CSS}</style>
       {/* v7.5: bỏ thanh menu dọc bên trái trên máy tính — tab chuyển lên header (tab ngang) */}

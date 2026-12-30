@@ -1023,7 +1023,7 @@ export function Employees({ cfg, saveCfg, flash, readOnly = false, onSupport = n
           onConfirm={lvImport.next && (lvImport.roleChanges.length || lvImport.empChanges.length) ? applyLvImport : () => setLvImport(null)}
           onCancel={() => setLvImport(null)} />
       )}
-      <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl border border-slate-800 bg-slate-900 p-1 md:w-fit">
+      <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl border border-slate-800 bg-slate-900 p-1 [scrollbar-width:none] md:w-fit">
         {[["emp", "Nhân sự", actList.length], ...(onSupport ? [["sup", "Hỗ trợ dự án", supportList(cfg).filter((x) => x.until >= fmt(new Date())).length]] : []), ["gone", "Nghỉ việc", goneList.length], ["admin", "Tài khoản BOD / Admin", loose.length], ...(task ? [["task", "Tác vụ", null]] : [])].filter(([k]) => !limited || k === "emp").map(([k, l, n]) => (
           <button key={k} onClick={() => setSub(k)} aria-pressed={sub === k}
             className={`min-h-[40px] whitespace-nowrap rounded-lg px-4 text-sm font-medium ${sub === k ? "bg-teal-950 text-teal-300" : "text-slate-400 hover:text-slate-200"}`}>
