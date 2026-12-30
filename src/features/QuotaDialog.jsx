@@ -89,7 +89,7 @@ export function QuotaDialog({ cfg, project, onSave, onClose, flash }) {
             {phases.map((ph) => (
               <button key={ph.id} type="button" aria-pressed={cur.id === ph.id} onClick={() => setTab(ph.id)}
                 className={`min-h-[44px] whitespace-nowrap border-b-2 px-3 ${cur.id === ph.id ? "border-teal-500" : "border-transparent"}`}>
-                <PhaseTag ph={ph} off={cur.id !== ph.id} named size={18} />{used(ph.id) && <span className={`ml-1.5 text-xs ${sum(ph.id) === 100 ? "text-teal-300" : "text-amber-300"}`}>{sum(ph.id)}%</span>}
+                <PhaseTag ph={ph} off={cur.id !== ph.id} />{used(ph.id) && <span className={`ml-1.5 text-xs ${sum(ph.id) === 100 ? "text-teal-300" : "text-amber-300"}`}>{sum(ph.id)}%</span>}
               </button>
             ))}
           </div>

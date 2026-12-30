@@ -141,7 +141,7 @@ export function ProjectFormDialog({ cfg, project = null, readOnly = false, locke
             <div className={`${cols} pb-1 text-xs text-slate-400`}><span>Giai đoạn</span><span>Giờ dự kiến</span><span>Hạn</span></div>
             {PHASES.map((ph, i) => (
               <div key={ph.id} className={`${cols} py-1`}>
-                <PhaseTag ph={ph} named size={18} />
+                <PhaseTag ph={ph} />
                 <input type="number" min="0" step="8" inputMode="decimal" value={f.budgets[ph.id] ?? ""} disabled={readOnly} onChange={(e) => setF({ ...f, budgets: { ...f.budgets, [ph.id]: e.target.value } })} placeholder="0" aria-label={`Giờ dự kiến ${ph.id}`}
                   className={`text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none ${inputCls}`} />
                 <DueField label={`Hạn ${ph.id}`} disabled={readOnly} up={i > 0} value={f.dl[ph.id]} onChange={(v) => setF({ ...f, dl: { ...f.dl, [ph.id]: v } })} />

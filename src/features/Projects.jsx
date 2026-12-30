@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import { dLabel, fmt } from "../core/date.jsx";
 import { DB, sentRows, useDataTick, useUsage } from "../core/db.jsx";
-import { PhaseTag } from "../shared/phaseTag.jsx";
+import { PhaseIcon, PhaseTag } from "../shared/phaseTag.jsx";
 import { serverHours } from "../data.js";
 import { DEFAULT_PHASE, NO_PROJECT, PHASES, budgetTotal, empHasProj, fmtH, isLeaveTask, isResigned, norm, projBudgets, parentRole, projPhaseIsOpen, roleParentMap, roleTitle, supportList, tone, uid, useIsMobile } from "../core/domain.jsx";
 import { ConfirmDialog, btnPrimary, inputCls, selectCls } from "../core/ui.jsx";
@@ -307,14 +307,14 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
           <span className="mt-2 block space-y-2 lg:mt-0">
             {ops.map((ph) => (
               <span key={ph.id} className="block">
-                <span className="mb-1 flex items-center justify-between gap-3 text-[13px]"><PhaseTag ph={ph} /><span className="whitespace-nowrap"><Hours p={p} ph={ph} />{srt?.k === "pc" && projBudgets(p)[ph.id] > 0 && <span className="ml-2 tabular-nums text-slate-300">{Math.round((usedOf(p, ph.id) / projBudgets(p)[ph.id]) * 100)}%</span>}</span></span>
+                <span className="mb-1 flex items-center justify-between gap-3 text-[13px]"><PhaseIcon ph={ph} /><span className="whitespace-nowrap"><Hours p={p} ph={ph} />{srt?.k === "pc" && projBudgets(p)[ph.id] > 0 && <span className="ml-2 tabular-nums text-slate-300">{Math.round((usedOf(p, ph.id) / projBudgets(p)[ph.id]) * 100)}%</span>}</span></span>
                 <Bar p={p} ph={ph} />
               </span>
             ))}
             {!ops.length && <span className={`text-[13px] ${p.active ? "text-amber-400" : "text-slate-500"}`}>Chưa mở giai đoạn nào</span>}
           </span>
           <span className={`mt-1.5 space-y-1 text-[13px] lg:mt-0 ${wideOnly} ${dues.length ? "block" : "hidden"}`}>
-            {dues.map((ph) => <span key={ph.id} className="block"><span className={`text-slate-500 ${ops.length > 1 ? "" : "lg:hidden"}`}><span className="lg:hidden">Hạn </span><PhaseTag ph={ph} size={15} /> </span><Due p={p} ph={ph} /></span>)}
+            {dues.map((ph) => <span key={ph.id} className="block"><span className={`text-slate-500 ${ops.length > 1 ? "" : "lg:hidden"}`}><span className="lg:hidden">Hạn </span><PhaseIcon ph={ph} size={15} /> </span><Due p={p} ph={ph} /></span>)}
             {!dues.length && <span className="text-slate-600">—</span>}
           </span>
           <span className="hidden text-slate-600 lg:block"><ChevronRight size={16} /></span>
@@ -366,7 +366,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
           <div className="mt-2 space-y-1.5 text-[13px]" data-info="">
             <div className="flex"><span className="w-[110px] shrink-0 text-slate-500">Chủ đầu tư</span><span className={p.client ? "text-slate-200" : "text-slate-500"}>{p.client || "Chưa có"}</span></div>
             <div className="flex"><span className="w-[110px] shrink-0 text-slate-500">Quản lý</span><span className={p.pm ? "text-slate-200" : "text-slate-500"}>{pmName(p) || "Chưa có"}</span></div>
-            {dueRows.map((ph) => <div key={ph.id} className="flex"><span className="w-[110px] shrink-0 text-slate-500">Hạn <PhaseTag ph={ph} size={15} /></span>{deadlineOf(p, ph.id) ? <Due p={p} ph={ph} /> : <span className="text-slate-500">Chưa đặt</span>}</div>)}
+            {dueRows.map((ph) => <div key={ph.id} className="flex"><span className="w-[110px] shrink-0 text-slate-500">Hạn {ph.id}</span>{deadlineOf(p, ph.id) ? <Due p={p} ph={ph} /> : <span className="text-slate-500">Chưa đặt</span>}</div>)}
           </div>
         </div>
         <div className="border-b border-slate-800 px-4 py-2.5">

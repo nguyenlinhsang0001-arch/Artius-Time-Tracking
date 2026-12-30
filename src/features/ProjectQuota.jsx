@@ -31,7 +31,7 @@ export function ProjectQuota({ cfg, project, onEdit }) {
         const extra = detail ? Object.keys(rh).filter((k) => !(Number(q[k]) > 0) && share(k) > 0).sort((a, b) => roleIx(a) - roleIx(b)) : [];
         return (
           <div key={ph.id} className={i ? "mt-4" : "mt-1"}>
-            <div className="flex items-center justify-between gap-2"><PhaseTag ph={ph} />
+            <div className="flex items-baseline justify-between gap-2"><PhaseTag ph={ph} />
               {detail === undefined ? <Loader2 size={13} className="animate-spin text-slate-500" /> : <span className="text-xs text-slate-500">{detail ? "đã dùng / định mức" : "chưa đọc được giờ đã dùng"}</span>}</div>
             <div className="mt-2 space-y-2.5">
               {ks.map((k) => { const s = share(k), lim = Number(q[k]), ov = !!detail && s > lim;

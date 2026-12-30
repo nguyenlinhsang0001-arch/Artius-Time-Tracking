@@ -4,7 +4,7 @@
    Mới ở v13.97 — KHUNG CHI TIẾT DỰ ÁN: MỘT CÂY BÚT SỬA HẾT, ĐỊNH MỨC DỄ ĐỌC .
      · Cây bút mở một hộp: mã, tên, chủ đầu tư, quản lý, giờ dự kiến, hạn từng giai đoạn, lịch sử đổi hạn, Xoá dự án (features/ProjectFormDialog.jsx, thay ProjectScheduleDialog).
      · Bảng: sắp xếp nhanh trên tiêu đề cột (mã, nhân sự, giờ, % dự kiến, hạn); nút + thêm nhân sự ở từng dòng; gỡ nhân sự hỏi có / không tại chỗ.
-     · Giai đoạn hiện bằng icon (src/shared/icons, đổi màu theo nền sáng / tối); hộp sửa dự án và hộp định mức có kèm tên.
+     · Bảng dự án hiện giai đoạn bằng icon (src/shared/icons, đổi màu theo nền sáng / tối); mọi nơi khác vẫn dùng chữ.
      · Khung chi tiết xếp lại: thông tin → chấm công và giai đoạn → định mức → nhân sự.
      · Định mức theo bộ phận: thanh giờ đã dùng so với vạch định mức (features/ProjectQuota.jsx, đọc artius_phase_detail như Dashboard). Trưởng phòng không thấy.
      · Hộp đặt định mức: mỗi lần một giai đoạn, kéo thanh hoặc gõ số, quy ra giờ, báo còn / thừa bao nhiêu %. Không đổi database.
