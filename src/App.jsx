@@ -2,7 +2,7 @@
 /* ============================================================
    ARTIUS — Quản lý giờ công theo dự án · v13.96
    Mới ở v13.96 — MỤC DỰ ÁN GỌN LẠI .
-     · Mỗi dự án một dòng: giai đoạn đang mở kèm thanh giờ (vàng từ 80%, đỏ khi vượt), quản lý, hạn. Dự án đã đóng gom xuống cuối, thu gọn.
+     · Mỗi dự án một dòng: giai đoạn đang mở kèm thanh giờ (vàng từ 80%, đỏ khi vượt), quản lý, hạn. Nhóm Đang chấm công / Đã đóng chuyển bằng tab; tab, tiêu đề cột và khung chi tiết dính theo khi cuộn.
      · Bấm dòng mở khung chi tiết: công tắc chấm công của dự án và từng giai đoạn, quản lý & hạn, nhân sự, hỗ trợ, định mức, sửa, xoá.
      · Tìm và lọc (vượt giờ, sắp / quá hạn, chưa có quản lý). Thêm và sửa dự án dùng chung một hộp. Kéo thả giữ nguyên, tắt khi đang tìm / lọc.
      · Mã cùng hàng, cùng cỡ với tên; chủ đầu tư và quản lý chỉ xem trong khung chi tiết. Tên giai đoạn chỉ tô màu mã P1–P4.

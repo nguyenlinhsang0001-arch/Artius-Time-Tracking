@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
-  Plus, Trash2, ChevronDown, ChevronRight, Pencil, Check, X, Loader2, Percent,
+  Plus, Trash2, ChevronRight, Pencil, Check, X, Loader2, Percent,
 } from "lucide-react";
 import { dLabel, fmt } from "../core/date.jsx";
 import { DB, sentRows, useDataTick, useUsage } from "../core/db.jsx";
@@ -32,13 +32,13 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
   const [saving, setSaving] = useState(false);
   const [quotaFor, setQuotaFor] = useState(null);   // v13.83: dự án đang mở khung định mức
   const [schedFor, setSchedFor] = useState(null);   // v13.84: dự án đang mở khung Quản lý dự án & hạn giai đoạn
-  /* v13.96 — tìm, lọc, dự án đang mở khung chi tiết, đang chọn thêm nhân sự, có mở nhóm Đã đóng không */
+  /* v13.96 — tìm, lọc, dự án đang mở khung chi tiết, đang chọn thêm nhân sự */
   const [q, setQ] = useState("");
   const [flt, setFlt] = useState("");
   const [selId, setSelId] = useState(null);
   const [adding, setAdding] = useState(false);
   const [mq, setMq] = useState("");
-  const [showClosed, setShowClosed] = useState(false);
+  const [view, setView] = useState("live");   // đang xem nhóm: live = Đang chấm công | closed = Đã đóng
   const [peek, setPeek] = useState(null);   // rê chuột vào số nhân sự: { pid, x, top, bottom }
   useEffect(() => {
     if (!peek) return;
@@ -93,7 +93,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
       : [...cfg.projects, { id, name, code, client, budgets: bg, phaseOpen: Object.fromEntries(PHASES.map((x) => [x.id, (bg[x.id] || 0) > 0])), active: true }] });
     setSaving(false);
     if (ok === false) return;
-    if (!form.id) { setSelId(id); setAdding(false); }
+    if (!form.id) { setSelId(id); setAdding(false); setView("live"); }
     setForm(null); flash(form.id ? "Đã cập nhật dự án." : "Đã thêm dự án.");
   };
   // v3.1: bật / tắt cho nhân sự chấm vào giai đoạn này của dự án
@@ -171,7 +171,7 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
   const kw = norm(q.trim());
   const shown = projList.filter((p) => (!flt || FILTERS[flt][1](p)) && (!kw || norm(`${p.code || ""} ${p.name} ${p.client || ""} ${pmName(p)}`).includes(kw)));
   const live = shown.filter((p) => p.active), closed = shown.filter((p) => !p.active);
-  const closedOn = showClosed || !!kw;
+  const list = view === "closed" ? closed : live, other = view === "closed" ? live : closed;
   const canDrag = !kw && !flt && projList.length > 1;   // đang tìm / lọc thì không kéo thả
   // giờ: vàng từ 80%, đỏ khi vượt (cùng quy tắc với Tiến độ dự án ở Dashboard)
   const lvl = (u, b) => (!(b > 0) ? "" : u > b ? "over" : u >= b * 0.8 ? "near" : "");
@@ -421,10 +421,11 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
     </div>
   );
 
-  const nLive = (k) => cfg.projects.filter((p) => p.active && FILTERS[k][1](p)).length;
+  const nLive = (k) => cfg.projects.filter((p) => !!p.active === (view === "live") && FILTERS[k][1](p)).length;
   return (
     <div className="flex items-start gap-3 md:gap-4" style={stVar}>
-      <div className="min-w-0 flex-1 overflow-hidden rounded-xl border border-slate-800 bg-slate-900">
+      {/* overflow-clip chứ không overflow-hidden: hidden biến khung thành vùng cuộn riêng, tiêu đề cột sẽ không dính theo màn hình */}
+      <div className="min-w-0 flex-1 overflow-clip rounded-xl border border-slate-800 bg-slate-900">
         <div className="flex flex-wrap gap-2 p-3">
           <div className="min-w-[190px] flex-1"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên, mã, khách hàng, quản lý" className={`ro-ok ${inputCls}`} /></div>
           <div className="min-w-[140px] flex-1 md:w-[210px] md:flex-none"><select value={flt} onChange={(e) => setFlt(e.target.value)} aria-label="Lọc dự án" className={`ro-ok ${selectCls}`}>
@@ -433,20 +434,29 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
           </select></div>
           <button type="button" onClick={() => openForm(null)} className={`whitespace-nowrap ${btnPrimary}`}><Plus size={14} /> Thêm dự án</button>
         </div>
-        <div className="flex">
-          <span className="hidden w-7 shrink-0 lg:block" />
-          <div className={`hidden min-w-0 flex-1 px-3.5 pb-2 text-xs text-slate-500 lg:pl-1.5 ${COLS}`}><span>Dự án</span><StaffHead /><span>Giai đoạn đang mở · đã dùng / dự kiến</span><span className={wideOnly}>Hạn</span></div>
+        {/* nhóm + tiêu đề cột: dính trên cùng khi cuộn */}
+        <div data-stick="" className="sticky top-0 z-10 border-b border-slate-800 bg-slate-900">
+          <div className="flex border-t border-slate-800 bg-slate-950 px-1.5">
+            {[["live", "Đang chấm công", live.length], ["closed", "Đã đóng", closed.length]].map(([k, l, n]) => (
+              <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}
+                className={`min-h-[44px] border-b-2 px-3 text-sm font-medium ${view === k ? "border-teal-500 text-slate-100" : "border-transparent text-slate-400 hover:text-slate-200"}`}>
+                {l}<span className="ml-1.5 text-[13px] font-normal text-slate-500">{n}</span>
+              </button>
+            ))}
+          </div>
+          <div className="hidden lg:flex">
+            <span className="w-7 shrink-0" />
+            <div className={`min-w-0 flex-1 py-2 pl-1.5 pr-3.5 text-xs text-slate-500 ${COLS}`}><span>Dự án</span><StaffHead /><span>Giai đoạn đang mở · đã dùng / dự kiến</span><span className={wideOnly}>Hạn</span></div>
+          </div>
         </div>
-        {!cfg.projects.length ? <div className="border-t border-slate-800 px-4 py-7 text-center text-sm text-slate-500">Chưa có dự án. Thêm dự án để nhân sự bắt đầu chấm công.</div>
-          : !shown.length && <div className="border-t border-slate-800 px-4 py-7 text-center text-sm text-slate-500">Không có dự án khớp.</div>}
-        {live.length > 0 && <div className="flex items-baseline gap-2 border-t border-slate-800 bg-slate-950 px-3.5 py-2 text-[13px] font-medium text-slate-300">Đang chấm công<span className="font-normal text-slate-500">{live.length}</span></div>}
-        {live.map(row)}
-        {closed.length > 0 && (
-          <button type="button" onClick={() => setShowClosed(!showClosed)} aria-expanded={closedOn} className={`flex min-h-[44px] w-full items-center gap-2 border-t border-slate-800 bg-slate-950 px-3.5 text-[13px] font-medium text-slate-300 ${closedOn ? "" : "rounded-b-xl"}`}>
-            Đã đóng<span className="font-normal text-slate-500">{closed.length}</span><ChevronDown size={14} className={`text-slate-500 ${closedOn ? "rotate-180" : ""}`} />
-          </button>
+        {!list.length && (
+          <div className="px-4 py-7 text-center text-sm text-slate-500">
+            {!cfg.projects.length ? "Chưa có dự án. Thêm dự án để nhân sự bắt đầu chấm công."
+              : kw || flt ? "Không có dự án khớp." : view === "closed" ? "Chưa có dự án nào đã đóng." : "Không có dự án nào đang chấm công."}
+            {(kw || flt) && other.length > 0 && <button type="button" onClick={() => setView(view === "closed" ? "live" : "closed")} className="ml-2 min-h-[36px] text-teal-300 hover:underline">Xem {other.length} dự án khớp ở {view === "closed" ? "Đang chấm công" : "Đã đóng"}</button>}
+          </div>
         )}
-        {closedOn && closed.map(row)}
+        <div className="-mt-px">{list.map(row)}</div>
       </div>
       {sidePanel}
       {peekBox}
