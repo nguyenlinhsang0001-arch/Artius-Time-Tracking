@@ -306,15 +306,18 @@ export function Projects({ cfg, saveCfg, flash, onSupport = null, supportRo = fa
             <StaffHead cls="mb-0.5 text-xs text-slate-500 lg:hidden" /><Staff p={p} /></span>
           <span className="mt-2 block space-y-2 lg:mt-0">
             {ops.map((ph) => (
-              <span key={ph.id} className="block">
-                <span className="mb-1 flex items-center justify-between gap-3 text-[13px]"><PhaseIcon ph={ph} /><span className="whitespace-nowrap"><Hours p={p} ph={ph} />{srt?.k === "pc" && projBudgets(p)[ph.id] > 0 && <span className="ml-2 tabular-nums text-slate-300">{Math.round((usedOf(p, ph.id) / projBudgets(p)[ph.id]) * 100)}%</span>}</span></span>
-                <Bar p={p} ph={ph} />
+              <span key={ph.id} className="flex items-center gap-3">
+                <PhaseIcon ph={ph} />
+                <span className="min-w-0 flex-1">
+                  <span className="mb-1.5 flex justify-end text-[13px]"><span className="whitespace-nowrap"><Hours p={p} ph={ph} />{srt?.k === "pc" && projBudgets(p)[ph.id] > 0 && <span className="ml-2 tabular-nums text-slate-300">{Math.round((usedOf(p, ph.id) / projBudgets(p)[ph.id]) * 100)}%</span>}</span></span>
+                  <Bar p={p} ph={ph} />
+                </span>
               </span>
             ))}
             {!ops.length && <span className={`text-[13px] ${p.active ? "text-amber-400" : "text-slate-500"}`}>Chưa mở giai đoạn nào</span>}
           </span>
           <span className={`mt-1.5 space-y-1 text-[13px] lg:mt-0 ${wideOnly} ${dues.length ? "block" : "hidden"}`}>
-            {dues.map((ph) => <span key={ph.id} className="block"><span className={`text-slate-500 ${ops.length > 1 ? "" : "lg:hidden"}`}><span className="lg:hidden">Hạn </span><PhaseIcon ph={ph} size={15} /> </span><Due p={p} ph={ph} /></span>)}
+            {dues.map((ph) => <span key={ph.id} className="block"><span className={`text-slate-500 ${ops.length > 1 ? "" : "lg:hidden"}`}><span className="lg:hidden">Hạn </span><PhaseIcon ph={ph} bare /> </span><Due p={p} ph={ph} /></span>)}
             {!dues.length && <span className="text-slate-600">—</span>}
           </span>
           <span className="hidden text-slate-600 lg:block"><ChevronRight size={16} /></span>
