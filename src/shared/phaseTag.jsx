@@ -10,14 +10,16 @@ import p2 from "./icons/p2.png";
 import p3 from "./icons/p3.png";
 import p4 from "./icons/p4.png";
 
-const PH_INK = [["#e2e8f0", "#475569"], ["#7dd3fc", "#0369a1"], ["#c4b5fd", "#6d28d9"], ["#f9a8d4", "#be185d"]];
-const ink = (ph) => PH_INK[Math.max(0, PHASES.findIndex((x) => x.id === ph.id)) % PH_INK.length][isLight() ? 1 : 0];
+/* [chữ / icon ở nền tối (cũng là màu pha nền ô), chữ / icon ở nền sáng]: xanh lá mạ, xanh dương, cam đào, tím hồng */
+const PH_INK = [["#bef264", "#4d7c0f"], ["#93c5fd", "#1d4ed8"], ["#fdba74", "#c2410c"], ["#f0abfc", "#a21caf"]];
+const pair = (ph) => PH_INK[Math.max(0, PHASES.findIndex((x) => x.id === ph.id)) % PH_INK.length];
+const ink = (ph) => pair(ph)[isLight() ? 1 : 0];
 export function PhaseTag({ ph, off = false }) {
   return <span data-tag={ph.id} className={`whitespace-nowrap text-sm font-medium ${off ? "text-slate-500" : "text-slate-200"}`}><span style={{ color: ink(ph) }}>{ph.id}</span> {ph.name}</span>;
 }
 
 const ICONS = { P1: p1, P2: p2, P3: p3, P4: p4 };
-/* Mặc định: icon 24px trong ô 36px nền nhạt cùng màu giai đoạn. bare = chỉ icon nhỏ (cột Hạn). */
+/* Mặc định: icon 24px trong ô 36px nền pastel nhạt của giai đoạn. bare = chỉ icon nhỏ (cột Hạn). */
 export function PhaseIcon({ ph, bare = false }) {
   const url = ICONS[ph.id], label = `${ph.id} ${ph.name}`;
   if (!url) return <PhaseTag ph={ph} />;   // giai đoạn thêm sau chưa có icon thì vẫn hiện chữ
@@ -27,6 +29,6 @@ export function PhaseIcon({ ph, bare = false }) {
   return (
     <span data-tag={ph.id} role="img" aria-label={label} title={label}
       className={bare ? "inline-block align-middle" : "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"}
-      style={bare ? undefined : { background: `${color}${isLight() ? "1a" : "26"}` }}>{icon}</span>
+      style={bare ? undefined : { background: `${pair(ph)[0]}${isLight() ? "59" : "33"}` }}>{icon}</span>
   );
 }
